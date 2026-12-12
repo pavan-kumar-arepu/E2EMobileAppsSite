@@ -9,6 +9,12 @@ const THRESHOLD_LABELS = {
   head_turn_threshold:  { label: 'Head Turn Threshold',   icon: '🗣️' },
   wink_ear_threshold:   { label: 'Wink / Ear Threshold',  icon: '😉' },
   blink_ear_threshold:  { label: 'Blink / Ear Threshold', icon: '😑' },
+  calibration_quality:  { label: 'Calibration Quality',   icon: '🎯' },
+  leave_one_out_error:  { label: 'Leave-One-Out Error',   icon: '📐' },
+  residual_deg:         { label: 'Residual (deg)',        icon: '📏' },
+  accepted_dots:        { label: 'Accepted Dots',         icon: '⚫' },
+  dwell_seconds:        { label: 'Look Time (s)',         icon: '⏱️' },
+  tile_count:           { label: 'Board Tiles',           icon: '🔲' },
 };
 
 const fmtTs = (ts) => {

@@ -17,11 +17,15 @@ const MAX_EVENTS = 500;
 
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : null);
 
-/** Fetch interaction events, newest last. Empty array when none exist yet. */
+/** Fetch interaction events, newest last. Empty array when none exist yet.
+ *
+ * Firestore layout (telemetry.py): TOP-LEVEL collection `interactionEvents`, one
+ * document per PATIENT, subcollection `events` per event.
+ */
 export async function fetchInteractionEvents(patientId) {
   try {
     const q = query(
-      collection(db, 'patients', patientId, INTERACTION_COLLECTION),
+      collection(db, INTERACTION_COLLECTION, patientId, 'events'),
       orderBy('timestamp', 'desc'),
       limit(MAX_EVENTS)
     );
