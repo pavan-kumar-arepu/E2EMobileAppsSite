@@ -3432,3 +3432,40 @@
   .vc-pr-devices-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .vc-success-container { margin: 40px 16px; }
 }
+
+
+/* ── Patient performance metrics (transparent dashboard) ─────────────────── */
+.vc-metric-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.vc-metric-card {
+  flex: 1 1 120px;
+  background: #fff;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 14px;
+  text-align: center;
+  min-width: 120px;
+}
+.vc-metric-icon { font-size: 22px; }
+.vc-metric-value {
+  font-size: 26px;
+  font-weight: 700;
+  color: #1c1c1c;
+  margin-top: 4px;
+}
+.vc-metric-label { font-size: 12px; color: #555; margin-top: 2px; }
+.vc-metric-sub { font-size: 11px; color: #999; margin-top: 4px; }
+
+.vc-chart-block {
+  background: #fff;
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 14px;
+}
+.vc-chart-title { font-weight: 700; font-size: 14px; color: #222; }
+.vc-chart-sub { font-size: 12px; color: #777; margin: 4px 0 8px; }

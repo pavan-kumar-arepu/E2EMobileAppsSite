@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { db } from '../../../firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import GestureThresholdViewer from './GestureThresholdViewer';
+import PatientMetricsViewer from './PatientMetricsViewer';
 
 const LS_KEY = 'vc_cg_patients';
 const readSaved = () => { try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { return []; } };
@@ -210,6 +211,11 @@ const CaregiverDashboard = ({ auth }) => {
           </div>
           <GestureThresholdViewer
             key={selected}
+            patientId={selected}
+            patientName={selectedData.patient_name}
+          />
+          <PatientMetricsViewer
+            key={`metrics-${selected}`}
             patientId={selected}
             patientName={selectedData.patient_name}
           />

@@ -1,5 +1,6 @@
 // src/components/Tabs/VaniCore/PatientDashboard.js
 import React from 'react';
+import PatientMetricsViewer from './PatientMetricsViewer';
 
 const PatientDashboard = ({ auth, myRegistration }) => {
   const alias = auth.alias || auth.username || 'User';
@@ -22,10 +23,8 @@ const PatientDashboard = ({ auth, myRegistration }) => {
         </div>
       </div>
 
-      {/* Gesture summary — live data once sessions exist */}
-      <div className="vc-empty vc-mt-20">
-        No gesture data recorded yet. Stats will appear here after your first VANI session.
-      </div>
+      {/* Gesture summary — live device telemetry, same numbers the caregiver sees */}
+      <PatientMetricsViewer patientId={auth.patientId || auth.username} patientName={alias} />
 
       {/* Session log */}
       <h3 className="vc-sub-heading vc-mt-30">Session Log</h3>
