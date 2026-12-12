@@ -72,7 +72,7 @@ const GestureThresholdViewer = ({ patientId, patientName, compact = false }) => 
         if (snap.exists()) {
           setData(snap.data());
         } else {
-          setError('No threshold data found for this patient.');
+          setError('No Feature-1 gesture thresholds recorded yet — this patient was calibrated on the gaze board (Feature 2). Performance metrics below come from the device telemetry instead.');
         }
         setLoading(false);
       })
