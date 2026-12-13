@@ -11,7 +11,7 @@ const THRESHOLD_LABELS = {
   blink_ear_threshold:  { label: 'Blink / Ear Threshold', icon: '😑' },
   calibration_quality:  { label: 'Calibration Quality',   icon: '🎯' },
   leave_one_out_error:  { label: 'Leave-One-Out Error',   icon: '📐' },
-  residual_deg:         { label: 'Residual (deg)',        icon: '📏' },
+  residual_deg:         { label: 'Angular residual – Not measured for this calibration model', icon: '📏' },
   accepted_dots:        { label: 'Accepted Dots',         icon: '⚫' },
   dwell_seconds:        { label: 'Look Time (s)',         icon: '⏱️' },
   tile_count:           { label: 'Board Tiles',           icon: '🔲' },
@@ -30,6 +30,23 @@ const fmtNum = (v) => {
   return typeof v === 'number' ? v.toFixed(4) : String(v);
 };
 
+// Per-field helper text for fields whose meaning is not obvious from the label.
+// Shown under the row so a null metric is explained, not silently blank.
+const THRESHOLD_NOTES = {
+  leave_one_out_error:
+    'Mean gaze error in BOARD UNITS (not degrees): the board is normalised to roughly ' +
+    '0–1 per axis, so 0.1695 ≈ 17% of the board’s span per axis. Computed by ' +
+    'leave-one-out cross-validation — each calibration dot is predicted by the affine ' +
+    'model fitted on the other 15 dots. Lower is better (0 = perfect); the quality band ' +
+    '“usable” corresponds to LOO < 0.22.',
+  residual_deg:
+    'Deliberately not produced by the affine gaze-mapper calibration, which measures ' +
+    'quality via leave-one-out error in board units instead of an angular residual. ' +
+    'A dash here means “not measured for this calibration model”, never “0° / perfect”.',
+  calibration_quality:
+    'Band from leave-one-out error: good < 0.10, usable < 0.22, else “poor – recalibrate”.',
+};
+
 const ThresholdRow = ({ fieldKey, value }) => {
   const meta = THRESHOLD_LABELS[fieldKey] || { label: fieldKey, icon: '🔧' };
   return (
@@ -38,6 +55,9 @@ const ThresholdRow = ({ fieldKey, value }) => {
         <span style={{ marginRight: 6 }}>{meta.icon}</span>{meta.label}
       </span>
       <span className="vc-thresh-field-value">{fmtNum(value)}</span>
+      {THRESHOLD_NOTES[fieldKey] && (
+        <div className="vc-thresh-field-note">{THRESHOLD_NOTES[fieldKey]}</div>
+      )}
     </div>
   );
 };

@@ -23,6 +23,7 @@ import AdminDashboard from './AdminDashboard';
 import PatientDashboard from './PatientDashboard';
 import CaregiverDashboard from './CaregiverDashboard';
 import PilotRegistration from './PilotRegistration';
+import ResearchDashboard from './ResearchDashboard';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -103,6 +104,7 @@ const TABS = [
   { id: 'journey',   icon: '✦',  label: 'Journey',               locked: false, hidden: false, desc: 'The story behind VANI', adminOnly: false },
   { id: 'feedback',  icon: '💬', label: 'Feedback',              locked: false, hidden: false, desc: 'Read & share community feedback', adminOnly: false },
   { id: 'dashboard', icon: '📊', label: 'Dashboard',             locked: false, hidden: false, wip: true, desc: 'Your patient dashboard', adminOnly: false },
+  { id: 'research',  icon: '🔬', label: 'Research',              locked: true,  hidden: false, wip: true, desc: 'Research dashboard: evidence, adaptation, adoption', adminOnly: true },
 ];
 
 const TabNav = ({ active, onChange, auth, onLoginRequest }) => {
@@ -1309,6 +1311,11 @@ const VaniCore = () => {
           auth.role === 'caregiver'
             ? <CaregiverDashboard auth={auth} />
             : <PatientDashboard auth={auth} myRegistration={myRegistration} />
+        )}
+
+        {/* ── Research dashboard (admin/researcher) ── */}
+        {activeTab === 'research' && auth && (auth.role === 'admin' || auth.role === 'researcher') && (
+          <ResearchDashboard patientId={auth.patientId || auth.selectedPatientId || ''} />
         )}
 
       </div>

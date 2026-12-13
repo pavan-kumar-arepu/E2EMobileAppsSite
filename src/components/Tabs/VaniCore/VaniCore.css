@@ -2748,7 +2748,49 @@
   align-items: center;
   padding: 6px 0;
   border-bottom: 1px dashed var(--vc-border);
+  flex-wrap: wrap;
 }
+.vc-thresh-field-note {
+  flex-basis: 100%;
+  font-size: .72rem;
+  line-height: 1.45;
+  color: var(--vc-text-3);
+  opacity: .85;
+  margin-top: 2px;
+}
+
+/* ── Patient Session History ── */
+.vc-sh-wrap { margin-top: 24px; }
+.vc-sh-tablewrap { overflow-x: auto; width: 100%; }
+.vc-sh-table {
+  width: 100%;
+  max-width: 980px;
+  border-collapse: collapse;
+  font-size: .78rem;
+  margin: 8px 0 4px;
+}
+.vc-sh-table th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 2px solid var(--vc-border);
+  color: var(--vc-text-3);
+  white-space: nowrap;
+}
+.vc-sh-table td {
+  padding: 8px;
+  border-bottom: 1px dashed var(--vc-border);
+  vertical-align: top;
+}
+.vc-sh-sid { font-size: .68rem; opacity: .75; }
+.vc-sh-timeline { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.vc-sh-tl-item {
+  border-left: 3px solid var(--vc-border);
+  padding: 4px 12px;
+}
+.vc-sh-tl-item.vc-sh-tl-decision { border-left-color: #b04a3a; }
+.vc-sh-tl-head { display: flex; gap: 10px; align-items: center; font-size: .82rem; }
+.vc-sh-tl-body { font-size: .74rem; color: var(--vc-text-3); margin-top: 3px; line-height: 1.5; }
+.vc-sh-cfg td:first-child { font-weight: 600; }
 .vc-thresh-field:last-child { border-bottom: none; }
 .vc-thresh-field-label {
   font-size: .78rem;
@@ -3469,3 +3511,19 @@
 }
 .vc-chart-title { font-weight: 700; font-size: 14px; color: #222; }
 .vc-chart-sub { font-size: 12px; color: #777; margin: 4px 0 8px; }
+
+/* ── Research dashboard (unified persistence milestone) ─────────────────── */
+.vc-research { max-width: 860px; margin: 0 auto; padding: 16px 8px 48px; }
+.vc-research-header { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-bottom: 12px; }
+.vc-research .vc-section { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; }
+.vc-research .vc-section h3 { margin: 0 0 10px; font-size: 15px; color: #111827; }
+.vc-metric-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #f1f5f9; font-size: 14px; }
+.vc-metric-row:last-of-type { border-bottom: none; }
+.vc-metric-row strong { color: #0f172a; font-variant-numeric: tabular-nums; }
+.vc-note { font-size: 12px; color: #6b7280; margin: 8px 0 0; }
+.badge-synthetic { background: #fef3c7; color: #92400e; }   /* amber: synthetic data */
+.badge-devtest { background: #dbeafe; color: #1e40af; }      /* blue: dev-test */
+.badge-real { background: #d1fae5; color: #065f46; }         /* green: participant */
+.badge-amber { background: #fef3c7; color: #92400e; }
+.vc-session-detail summary { cursor: pointer; font-size: 13px; color: #334155; padding: 6px 0; }
+.vc-session-detail pre { font-size: 11px; background: #f8fafc; border-radius: 8px; padding: 10px; overflow: auto; max-height: 320px; }

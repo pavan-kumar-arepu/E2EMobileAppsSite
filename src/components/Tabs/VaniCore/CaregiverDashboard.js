@@ -6,6 +6,7 @@ import { db } from '../../../firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import GestureThresholdViewer from './GestureThresholdViewer';
 import PatientMetricsViewer from './PatientMetricsViewer';
+import SessionHistory from './SessionHistory';
 
 const LS_KEY = 'vc_cg_patients';
 const readSaved = () => { try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { return []; } };
@@ -216,6 +217,11 @@ const CaregiverDashboard = ({ auth }) => {
           />
           <PatientMetricsViewer
             key={`metrics-${selected}`}
+            patientId={selected}
+            patientName={selectedData.patient_name}
+          />
+          <SessionHistory
+            key={`history-${selected}`}
             patientId={selected}
             patientName={selectedData.patient_name}
           />

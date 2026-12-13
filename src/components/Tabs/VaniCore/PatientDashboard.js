@@ -1,6 +1,7 @@
 // src/components/Tabs/VaniCore/PatientDashboard.js
 import React from 'react';
 import PatientMetricsViewer from './PatientMetricsViewer';
+import SessionHistory from './SessionHistory';
 
 const PatientDashboard = ({ auth, myRegistration }) => {
   const alias = auth.alias || auth.username || 'User';
@@ -26,14 +27,9 @@ const PatientDashboard = ({ auth, myRegistration }) => {
       {/* Gesture summary — live device telemetry, same numbers the caregiver sees */}
       <PatientMetricsViewer patientId={auth.patientId || auth.username} patientName={alias} />
 
-      {/* Session log */}
+      {/* Session log — real persisted session summaries + adaptation timeline */}
       <h3 className="vc-sub-heading vc-mt-30">Session Log</h3>
-      <p className="vc-firebase-note">
-        📡 Live session data from Firestore: <code>/patients/&#123;id&#125;/gestureSessions</code>
-      </p>
-      <div className="vc-empty">
-        No sessions recorded yet. Your session history will appear here automatically.
-      </div>
+      <SessionHistory patientId={auth.patientId || auth.username} patientName={alias} />
 
       {/* Pilot registration */}
       {myRegistration && (
