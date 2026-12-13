@@ -33,6 +33,26 @@ service cloud.firestore {
         allow read: if true;   // TODO: lock down with auth after MVP
         allow write: if true;  // TODO: restrict to VaniCore service account after MVP
       }
+
+      // Research evidence (milestone: adaptive intelligence) — written by
+      // VaniCore at session end, read by the website research dashboard.
+      // Path: patients/{pid}/sessions, adaptationEvaluations,
+      //       adaptationAdoptions, adaptationLifecycle, adaptationProposals
+      match /sessions/{document} {
+        allow read, write: if true;   // TODO: lock down with auth after MVP
+      }
+      match /adaptationEvaluations/{document} {
+        allow read, write: if true;   // TODO: lock down with auth after MVP
+      }
+      match /adaptationAdoptions/{document} {
+        allow read, write: if true;   // TODO: lock down with auth after MVP
+      }
+      match /adaptationLifecycle/{document} {
+        allow read, write: if true;   // TODO: lock down with auth after MVP
+      }
+      match /adaptationProposals/{document} {
+        allow read, write: if true;   // TODO: lock down with auth after MVP
+      }
     }
 
     // Gesture events — RPi writes, caregiver reads
