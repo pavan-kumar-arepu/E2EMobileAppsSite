@@ -2,6 +2,9 @@
   "name": "my-profile",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=18 <=22"
+  },
   "dependencies": {
     "@react-pdf-viewer/core": "^3.12.0",
     "@react-pdf-viewer/default-layout": "^3.12.0",
