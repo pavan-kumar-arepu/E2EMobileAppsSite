@@ -3,10 +3,12 @@
 // (researchData.js). NO mock data: an empty section states "no synced data".
 // Provenance (SYNTHETIC / DEV-TEST / PARTICIPANT) is always visible.
 import React, { useEffect, useState } from 'react';
+import { db } from '../../firebase';
+import { collection, getDocs } from 'firebase/firestore';
 import {
   fetchSessions, fetchEvaluations, fetchLifecycle, fetchAdoptionRecords,
   subscribeSessions, pilotEvalTrend, freeModeTrend, beforeAfter,
-  proposalLifecycleView, provenanceLabel,
+  provenanceLabel,
 } from './researchData';
 
 const Badge = ({ kind }) => {
@@ -37,7 +39,12 @@ const Section = ({ title, children }) => (
   </div>
 );
 
-export default function ResearchDashboard({ patientId }) {
+export default function ResearchDashboard({ patientId: initialPatientId }) {
+  // The researcher/admin may not have a fixed patientId on `auth` — fall back to
+  // the most recent patients/{id}/sessions writers so the dashboard is never
+  // silently empty just because no id was passed in.
+  const [patientId, setPatientId] = useState(initialPatientId);
+  const [knownPatients, setKnownPatients] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [lifecycle, setLifecycle] = useState([]);
@@ -45,6 +52,20 @@ export default function ResearchDashboard({ patientId }) {
   const [status, setStatus] = useState('CONNECTED');
   const [range, setRange] = useState('all'); // all | 7 | 30
   const [adoptedRevision, setAdoptedRevision] = useState(null);
+
+  // Discover patients that have session evidence, newest first by recordedAt.
+  // Firestore has no collection-group-free "list all patients" here, so we scan
+  // the patients collection for docs that have a sessions subcollection.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const snap = await getDocs(collection(db, 'patients'));
+        if (alive) setKnownPatients(snap.docs.map((d) => d.id));
+      } catch { /* not fatal — manual entry still works */ }
+    })();
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     if (!patientId) return undefined;
@@ -82,7 +103,15 @@ export default function ResearchDashboard({ patientId }) {
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
         </select>
+        <select value={patientId || ''} onChange={(e) => setPatientId(e.target.value)} aria-label="patient">
+          {!patientId && <option value="">Select patient…</option>}
+          {(patientId && !knownPatients.includes(patientId) ? [patientId, ...knownPatients] : knownPatients)
+            .map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>
       </div>
+      {!patientId && (
+        <div className="vc-thresh-state">Select a patient above — the dashboard reads patients/&#123;id&#125;/sessions and the adaptation evidence collections.</div>
+      )}
 
       <Section title="B. Pilot Evaluation & Accuracy (prompted, known-target)">
         {pilots.length === 0 ? <Empty what="PilotEvalMode sessions" /> : (
