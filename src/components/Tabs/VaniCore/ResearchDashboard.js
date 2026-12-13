@@ -4,7 +4,7 @@
 // Provenance (SYNTHETIC / DEV-TEST / PARTICIPANT) is always visible.
 import React, { useEffect, useState } from 'react';
 import { db } from '../../../firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, query, limit } from 'firebase/firestore';
 import {
   fetchSessions, fetchEvaluations, fetchLifecycle, fetchAdoptionRecords,
   subscribeSessions, pilotEvalTrend, freeModeTrend, beforeAfter,
@@ -67,6 +67,12 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
     return () => { alive = false; };
   }, []);
 
+  // Defaults to the patient with the newest recorded session, so the dashboard
+  // shows data immediately instead of waiting for a manual selection.
+  useEffect(() => {
+    if (!patientId && knownPatients.length > 0) setPatientId(knownPatients[0]);
+  }, [knownPatients, patientId]);
+
   useEffect(() => {
     if (!patientId) return undefined;
     let alive = true;
@@ -76,6 +82,12 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         fetchLifecycle(patientId), fetchAdoptionRecords(patientId),
       ]);
       if (alive) { setSessions(s); setEvaluations(e); setLifecycle(l); setAdoptions(a); }
+      // Surface query failures (rules, missing index) instead of showing an
+      // empty dashboard that looks like "no data yet".
+      if (alive && s.length === 0) {
+        try { await getDocs(query(collection(db, 'patients', patientId, 'sessions'), limit(1))); }
+        catch (err) { console.error('[ResearchDashboard] sessions query failed:', err); }
+      }
     })();
     const unsub = subscribeSessions(patientId, (rows) => alive && setSessions(rows), (st) => alive && setStatus(st));
     return () => { alive = false; unsub(); };
