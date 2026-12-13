@@ -13,7 +13,7 @@
 // Each is displayed in its own section and never averaged with another.
 import { db } from '../../../firebase';
 import {
-  collection, getDocs, onSnapshot, query, orderBy, limit, doc, getDoc,
+  collection, getDocs, onSnapshot, query, orderBy, limit,
 } from 'firebase/firestore';
 
 export async function fetchSessions(patientId, max = 200) {
