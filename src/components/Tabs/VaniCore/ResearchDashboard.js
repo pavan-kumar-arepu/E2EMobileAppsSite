@@ -3,7 +3,7 @@
 // (researchData.js). NO mock data: an empty section states "no synced data".
 // Provenance (SYNTHETIC / DEV-TEST / PARTICIPANT) is always visible.
 import React, { useEffect, useState } from 'react';
-import { db } from '../../firebase';
+import { db } from '../../../firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import {
   fetchSessions, fetchEvaluations, fetchLifecycle, fetchAdoptionRecords,

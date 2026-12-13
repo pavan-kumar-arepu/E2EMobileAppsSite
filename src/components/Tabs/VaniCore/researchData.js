@@ -11,7 +11,7 @@
 // - hitRate          = free-mode selection success
 // - retargetRate     = correction behaviour
 // Each is displayed in its own section and never averaged with another.
-import { db } from '../../firebase';
+import { db } from '../../../firebase';
 import {
   collection, getDocs, onSnapshot, query, orderBy, limit, doc, getDoc,
 } from 'firebase/firestore';

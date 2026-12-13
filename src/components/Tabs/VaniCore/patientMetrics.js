@@ -9,7 +9,7 @@
 //
 // Every derived number is a plain aggregation of those raw events — nothing is
 // invented, so what a doctor sees is exactly what the device recorded.
-import { db } from '../../firebase';
+import { db } from '../../../firebase';
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
 
 const INTERACTION_COLLECTION = 'interactionEvents';
