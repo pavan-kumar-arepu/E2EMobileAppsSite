@@ -1,0 +1,204 @@
+// researchData.test.js — pure-derivation tests for the research dashboard.
+// Firebase is stubbed before researchData.js imports it: the functions under
+// test are pure and provider-free; only the module top-level touches db.
+jest.mock('../../../firebase', () => ({ db: {} }));
+import {
+  inDateRange, latencySummary, executiveSummary, deriveStage, stageJourney,
+  selectionUsage, categoryDistribution, dailySelectionsByTile, timeOfDayUsage,
+  proposalLifecycleView, adaptationFunnel, beforeAfter, provenanceLabel,
+  perTileAccuracy, KNOWN_GAPS,
+} from './researchData';
+
+const T = '2026-12-16T16:00:00.000Z';
+const sess = (over = {}) => ({
+  sessionId: 'feature2_P_1', patientId: 'P', recordedAt: T,
+  config: { dwell_seconds: 4.0, tile_count: 12, revision: 1, hit_zone_factor: 1.0 },
+  calculated: { hitRate: 0.5, retargetRate: 0.3, timeToSelectMedianSec: 4.1, timeToSelectP90Sec: 4.13 },
+  raw: { dwellAttempts: 10, confirmed: 5, falseSelections: 0 },
+  pilotEval: { prompted: 0, correct: 0, incorrect: 0 },
+  perTile: { WATER: { attempts: 4, confirmed: 2, shortMisses: 1 } },
+  ...over,
+});
+
+describe('inDateRange', () => {
+  it('filters by day window and passes all-time through', () => {
+    const rows = [sess(), sess({ recordedAt: '2026-01-01T00:00:00Z' })];
+    expect(inDateRange(rows, { mode: 'all' })).toHaveLength(2);
+    expect(inDateRange(rows, { mode: 'days', days: 7 })).toHaveLength(1);
+    expect(inDateRange(rows, { mode: 'custom', from: '2026-12-16', to: '2026-12-16' })).toHaveLength(1);
+  });
+});
+
+describe('latencySummary — §9: P95 is a documented gap, not invented', () => {
+  it('reports p50/p90 from recorded fields and p95 null', () => {
+    const s = latencySummary([sess(), sess({ calculated: { timeToSelectMedianSec: 4.2, timeToSelectP90Sec: 4.3 } })]);
+    expect(s.p50).toBe(4.2);    // upper percentile of session medians
+    expect(s.p90).toBe(4.3);    // upper percentile of session p90s
+    expect(s.p95).toBeNull();
+    expect(s.sessionsWithLatency).toBe(2);
+  });
+});
+
+describe('deriveStage — derived from verified config, never from a proposal', () => {
+  it('maps dwell/hit-zone to product stages', () => {
+    expect(deriveStage({ dwell_seconds: 4.0, hit_zone_factor: 1.0 }).id).toBe(4);
+    expect(deriveStage({ dwell_seconds: 4.0, hit_zone_factor: 1.2 }).id).toBe(5);
+    expect(deriveStage({ dwell_seconds: 2.0, hit_zone_factor: 1.0 }).id).toBe(2);
+    expect(deriveStage({ dwell_seconds: 7.0, hit_zone_factor: 1.5 }).id).toBe(6);
+    expect(deriveStage(null)).toBeNull();
+  });
+});
+
+describe('selectionUsage — §4 counts actual selections only', () => {
+  const events = [
+    { outcome: 'selected', tileId: 'WATER', timestamp: T },
+    { outcome: 'selected', tileId: 'WATER', timestamp: T },
+    { outcome: 'selected', tileId: 'PAIN', timestamp: T },
+    { outcome: 'gaze_left', tileId: 'PAIN', timestamp: T },   // excluded
+    { outcome: 'cancelled', tileId: 'FOOD', timestamp: T },   // excluded
+    { outcome: 'duplicate', tileId: 'WATER', timestamp: T },  // excluded
+    { outcome: 'selected', tileId: null, timestamp: T },      // excluded
+  ];
+  it('ranks tiles by selection count with shares', () => {
+    const rows = selectionUsage(events);
+    expect(rows[0]).toEqual(expect.objectContaining({ tile: 'WATER', count: 2 }));
+    expect(rows[0].share).toBeCloseTo(2 / 3, 5);
+    expect(rows.find((r) => r.tile === 'FOOD')).toBeUndefined();
+  });
+  it('buckets categories from the actual tile vocabulary', () => {
+    const cats = categoryDistribution(events);
+    const water = cats.find((c) => c.category === 'Basic needs');
+    const pain = cats.find((c) => c.category === 'Medical needs');
+    expect(water.count).toBe(2);
+    expect(pain.count).toBe(1);
+  });
+});
+
+describe('daily + time-of-day views', () => {
+  const events = [
+    { outcome: 'selected', tileId: 'WATER', timestamp: '2026-12-16T08:30:00Z' },
+    { outcome: 'selected', tileId: 'PAIN', timestamp: '2026-12-16T08:45:00Z' },
+    { outcome: 'selected', tileId: 'WATER', timestamp: '2026-12-17T21:10:00Z' },
+  ];
+  it('stacks daily rows per tile', () => {
+    const rows = dailySelectionsByTile(events);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].tiles).toEqual({ WATER: 1, PAIN: 1 });
+    expect(rows[1].tiles).toEqual({ WATER: 1 });
+  });
+  it('buckets by UTC hour', () => {
+    const buckets = timeOfDayUsage(events);
+    expect(buckets[8].count).toBe(2);
+    expect(buckets[21].count).toBe(1);
+    expect(buckets.reduce((a, b) => a + b.count, 0)).toBe(3);
+  });
+});
+
+describe('proposalLifecycleView + funnel — approval ≠ acknowledgement', () => {
+  const proposals = [
+    {
+      proposalId: 'prop-1', created_at: 1765300000, status: 'approved',
+      proposal: { kind: 'hit_zone_expand', change: { hit_zone_factor: 1.2 } }, recordedAt: T,
+      basedOnSessions: ['s1'], evaluationIds: ['e1']
+    },
+    {
+      proposalId: 'prop-2', created_at: 1765300100, status: 'proposed',
+      proposal: { kind: 'dwell_increase', change: { dwell_seconds: 4.0 } }
+    },
+  ];
+  const lifecycle = [
+    { proposalId: 'prop-1', from: 'EVALUATED', to: 'APPROVED', at: T },
+    { proposalId: 'prop-1', from: 'APPROVED', to: 'APPLIED', at: T },
+  ];
+  const adoptions = [
+    { revision: 3, error: null, appliedRevision: 3, appliedAt: T },
+    { revision: 4, error: 'boom', appliedRevision: 4, appliedAt: T },
+  ];
+  it('rolls up transitions and terminal state per proposal', () => {
+    const rows = proposalLifecycleView(proposals, lifecycle);
+    expect(rows[0].terminalState).toBe('APPLIED');
+    expect(rows[1].terminalState).toBe('EVALUATED');
+    expect(rows[0].change).toEqual({ hit_zone_factor: 1.2 });
+  });
+  it('funnel keeps failed adoptions out of acknowledged', () => {
+    const f = adaptationFunnel({ evaluations: [sess()], proposals, lifecycle, adoptions });
+    const byName = Object.fromEntries(f.stages.map((s) => [s.name, s]));
+    expect(byName['Evaluations'].n).toBe(1);
+    expect(byName['Approved'].n).toBe(1);
+    expect(byName['Device acknowledged'].n).toBe(1);   // failed adoption excluded
+    expect(byName['Applied revision verified'].n).toBe(1);
+    expect(f.rejected).toBe(0);
+  });
+});
+
+describe('stageJourney', () => {
+  it('records a transition only when the derived stage changes', () => {
+    const sessions = [
+      sess({ recordedAt: '2026-12-16T15:00:00Z', config: { dwell_seconds: 4.0, tile_count: 12, hit_zone_factor: 1.0 } }),
+      sess({ recordedAt: '2026-12-16T18:00:00Z', config: { dwell_seconds: 4.0, tile_count: 12, hit_zone_factor: 1.2 } }),
+      sess({ recordedAt: '2026-12-16T19:00:00Z', config: { dwell_seconds: 4.0, tile_count: 12, hit_zone_factor: 1.2 } }),
+    ];
+    const adoptions = [
+      { revision: 1, appliedAt: '2026-12-16T14:00:00Z', proposalId: null },
+      { revision: 2, appliedAt: '2026-12-16T17:30:00Z', proposalId: 'prop-1' },
+    ];
+    const rows = stageJourney(sessions, adoptions);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].stage.id).toBe(4);
+    expect(rows[1].stage.id).toBe(5);
+    expect(rows[1].proposalId).toBe('prop-1');
+  });
+});
+
+describe('beforeAfter — comparable windows, equal metrics only', () => {
+  const base = {
+    config: { dwell_seconds: 4.0, tile_count: 12, hit_zone_factor: 1.0 },
+    calculated: { hitRate: 0.3, retargetRate: 0.6, timeToSelectMedianSec: 4.1, timeToSelectP90Sec: 4.13 },
+    raw: { dwellAttempts: 10, confirmed: 3, falseSelections: 0 },
+  };
+  const sessions = [
+    sess({ ...base, sessionId: 'pre-1', recordedAt: '2026-12-16T10:00:00Z' }),
+    sess({ ...base, sessionId: 'post-1', recordedAt: '2026-12-16T18:00:00Z', config: { dwell_seconds: 4.0, hit_zone_factor: 1.2 } }),
+  ];
+  it('pairs hit rate and classifies the interpretation', () => {
+    const ba = beforeAfter(sessions, 2, '2026-12-16T17:00:00Z');
+    expect(ba.nPre).toBe(1);
+    expect(ba.nPost).toBe(1);
+    expect(ba.hitRate.after).toBeCloseTo(0.3, 5);
+    expect(['IMPROVEMENT_OBSERVED', 'NO_MEANINGFUL_CHANGE', 'PERFORMANCE_DECLINED']).toContain(ba.interpretation);
+  });
+  it('says insufficient evidence with no post sessions', () => {
+    const ba = beforeAfter(sessions, 9, '2027-01-01T00:00:00Z');
+    expect(ba.nPost).toBe(0);
+    expect(ba.interpretation).toBe('INSUFFICIENT_EVIDENCE');
+  });
+});
+
+describe('provenance + per-tile accuracy + gaps', () => {
+  it('labels provenance from the id', () => {
+    expect(provenanceLabel({ patientId: 'PAT-SYNTHETIC-1' })).toBe('SYNTHETIC');
+    expect(provenanceLabel({ patientId: 'PAT-20261217173903' })).toBe('PARTICIPANT');
+  });
+  it('aggregates per-tile attempts across sessions', () => {
+    const rows = perTileAccuracy([sess(), sess()]);
+    expect(rows[0]).toEqual(expect.objectContaining({ tile: 'WATER', attempts: 8, confirmed: 4, shortMisses: 2 }));
+    expect(rows[0].hitRate).toBeCloseTo(0.5, 5);
+  });
+  it('documents the §9 gaps', () => {
+    expect(KNOWN_GAPS.some((g) => g.includes('P95'))).toBe(true);
+    expect(KNOWN_GAPS.some((g) => g.includes('usability'))).toBe(true);
+  });
+});
+
+describe('executiveSummary — pilot and free metrics stay separate', () => {
+  const pilot = sess({
+    calculated: { hitRate: 0.1, retargetRate: 0.2 },
+    pilotEval: { prompted: 12, correct: 12, incorrect: 0, accuracyVsTarget: 1.0 },
+  });
+  it('never conflates accuracyVsTarget with hitRate', () => {
+    const s = executiveSummary({ sessions: [pilot], evaluations: [], adoptions: [], proposals: [], lifecycle: [] });
+    expect(s.latestPilotAccuracy).toBe(1.0);
+    expect(s.latestHitRate).toBe(0.1);
+    expect(s.stage.label).toContain('Stage 4');
+  });
+});

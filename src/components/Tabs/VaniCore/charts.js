@@ -1,6 +1,7 @@
-// charts.js — dependency-free SVG charts (bar + line).
-// The project has no chart library; adding one for four small charts is not worth
-// the bundle cost. These render crisp SVG at any size with zero dependencies.
+// charts.js — dependency-free SVG charts (bar, line, scatter, donut, stacked,
+// funnel, timeline, time-of-day). The project has no chart library; these
+// render crisp SVG at any size with zero dependencies. Every chart renders a
+// real <title>/<desc> for accessibility and shows an empty state, not zero.
 import React from 'react';
 
 const W = 560, H = 180, PAD = 28;
@@ -13,7 +14,7 @@ export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', 
   const barW = Math.min(48, (W - PAD * 2) / Math.max(n, 1) - 6);
   const scale = (H - PAD * 2) / max;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }}>
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
       {[0, 25, 50, 75, 100].filter((g) => g <= max).map((g) => (
         <g key={g}>
           <line x1={PAD} x2={W - PAD} y1={H - PAD - g * scale} y2={H - PAD - g * scale}
@@ -27,9 +28,11 @@ export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', 
         const x = PAD + ((W - PAD * 2) / n) * i + ((W - PAD * 2) / n - barW) / 2;
         return (
           <g key={d[labelKey]}>
-            <rect x={x} y={H - PAD - h} width={barW} height={h} rx="3" fill={colour} />
+            <rect x={x} y={H - PAD - h} width={barW} height={h} rx="3" fill={colour}>
+              <title>{d[labelKey]}: {v}{unit}</title>
+            </rect>
             <text x={x + barW / 2} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">
-              {d[labelKey].slice(5)}
+              {String(d[labelKey]).slice(5)}
             </text>
             <text x={x + barW / 2} y={H - PAD - h - 4} fontSize="9" fill="#333" textAnchor="middle">
               {v}{unit}
@@ -41,7 +44,61 @@ export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', 
   );
 }
 
-/** A simple polyline for any numeric series (dwell seconds, etc.). */
+/**
+ * Multi-series line chart. `series` = [{ key, colour, label }]. Points with a
+ * null value are skipped (never drawn as zero). Optional tooltip on hover via
+ * <title> on each marker: session id, revision, dwell, attempts.
+ */
+export function MultiLineChart({ data, labelKey = 'day', series, tipKey }) {
+  if (!data || data.length < 2) return null;
+  const vals = data.flatMap((d) => series.map((s) => d[s.key])).filter((v) => typeof v === 'number');
+  if (!vals.length) return null;
+  const max = Math.max(...vals);
+  const min = Math.min(...vals);
+  const span = max - min || 1;
+  const scale = (v) => (H - PAD * 2) * ((v - min) / span);
+  const stepX = (W - PAD * 2) / (data.length - 1);
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
+        {series.map((s) => {
+          const pts = data.map((d, i) => ({ v: d[s.key], i }))
+            .filter((p) => typeof p.v === 'number');
+          if (!pts.length) return null;
+          const path = pts.map((p) => `${PAD + p.i * stepX},${H - PAD - scale(p.v)}`).join(' ');
+          return (
+            <g key={s.key}>
+              <polyline points={path} fill="none" stroke={s.colour} strokeWidth="2.2">
+                <title>{s.label}</title>
+              </polyline>
+              {pts.map((p) => (
+                <circle key={p.i} cx={PAD + p.i * stepX} cy={H - PAD - scale(p.v)} r="3" fill={s.colour}>
+                  <title>
+                    {data[p.i][tipKey || labelKey] || data[p.i][labelKey]} — {s.label}: {typeof p.v === 'number' ? p.v.toFixed(2) : p.v}
+                    {data[p.i].tooltip ? `\n${data[p.i].tooltip}` : ''}
+                  </title>
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+        {/* x labels: first, middle, last */}
+        {[0, Math.floor((data.length - 1) / 2), data.length - 1].map((i) => (
+          <text key={i} x={PAD + i * stepX} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">
+            {String(data[i][labelKey]).slice(5)}
+          </text>
+        ))}
+      </svg>
+      <div className="vc-chart-legend">
+        {series.map((s) => (
+          <span key={s.key}><i style={{ background: s.colour }} /> {s.label}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A simple polyline for any numeric series (kept for existing callers). */
 export function LineChart({ data, labelKey = 'day', valueKey, colour = '#1f5fa8', unit = 's' }) {
   if (!data || data.length < 2) return null;
   const vals = data.map((d) => d[valueKey] || 0);
@@ -51,13 +108,15 @@ export function LineChart({ data, labelKey = 'day', valueKey, colour = '#1f5fa8'
   const stepX = (W - PAD * 2) / (data.length - 1);
   const points = vals.map((v, i) => `${PAD + i * stepX},${H - PAD - scale(v)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }}>
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
       <polyline points={points} fill="none" stroke={colour} strokeWidth="2.5" />
       {vals.map((v, i) => (
         <g key={i}>
-          <circle cx={PAD + i * stepX} cy={H - PAD - scale(v)} r="3.5" fill={colour} />
+          <circle cx={PAD + i * stepX} cy={H - PAD - scale(v)} r="3.5" fill={colour}>
+            <title>{data[i][labelKey]}: {v}{unit}</title>
+          </circle>
           <text x={PAD + i * stepX} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">
-            {data[i][labelKey].slice(5)}
+            {String(data[i][labelKey]).slice(5)}
           </text>
           <text x={PAD + i * stepX} y={H - PAD - scale(v) - 6} fontSize="9" fill="#333" textAnchor="middle">
             {v}{unit}
@@ -68,21 +127,231 @@ export function LineChart({ data, labelKey = 'day', valueKey, colour = '#1f5fa8'
   );
 }
 
-/** Horizontal share bars for tile usage (communication profile). */
-export function UsageBars({ rows }) {
+/** Horizontal share bars for tile usage — clickable rows open tile history. */
+export function UsageBars({ rows, unit = '%', onSelect }) {
   if (!rows || rows.length === 0) return null;
   return (
     <div style={{ width: '100%', maxWidth: 640 }}>
       {rows.map((r) => (
-        <div key={r.tile} style={{ marginBottom: 6 }}>
+        <div key={r.tile || r.category} style={{ marginBottom: 6 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 2 }}>
-            <span>{r.tile}</span><span>{r.share}%</span>
+            <span>
+              {onSelect
+                ? <button type="button" className="vc-link-btn" onClick={() => onSelect(r)}>{r.tile}</button>
+                : (r.tile || r.category)}
+            </span>
+            <span>{r.count} × · {Math.round((r.share ?? r.percent ?? 0) * (String(unit) === '%' ? 100 : 1))}{unit}</span>
           </div>
           <div style={{ background: '#e8e8e8', borderRadius: 4, height: 10 }}>
-            <div style={{ width: `${r.share}%`, background: '#7a4ea8', borderRadius: 4, height: 10 }} />
+            <div style={{ width: `${Math.round((r.share ?? r.percent ?? 0) * 100)}%`, background: '#7a4ea8', borderRadius: 4, height: 10 }} />
           </div>
         </div>
       ))}
     </div>
   );
+}
+
+/** Scatter plot — latency vs accuracy, one point per session. */
+export function ScatterChart({ points, xKey, yKey, xLabel, yLabel }) {
+  const real = (points || []).filter((p) => typeof p[xKey] === 'number' && typeof p[yKey] === 'number');
+  if (real.length < 1) return null;
+  const W2 = 360, H2 = 220;
+  const xs = real.map((p) => p[xKey]);
+  const ys = real.map((p) => p[yKey]);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const sx = (v) => PAD + (W2 - PAD * 2) * ((v - xMin) / (xMax - xMin || 1));
+  const sy = (v) => H2 - PAD - (H2 - PAD * 2) * ((v - yMin) / (yMax - yMin || 1));
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W2} ${H2}`} style={{ width: '100%', maxWidth: 420 }} role="img">
+        <line x1={PAD} x2={W2 - PAD / 2} y1={H2 - PAD} y2={H2 - PAD} stroke="#999" />
+        <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H2 - PAD} stroke="#999" />
+        <text x={W2 / 2} y={H2 - 6} fontSize="10" fill="#555" textAnchor="middle">{xLabel}</text>
+        <text x={10} y={H2 / 2} fontSize="10" fill="#555" transform={`rotate(-90 10 ${H2 / 2})`} textAnchor="middle">{yLabel}</text>
+        {real.map((p, i) => (
+          <circle key={i} cx={sx(p[xKey])} cy={sy(p[yKey])} r="4.5" fill="#1f5fa8" opacity="0.75">
+            <title>{p.label || p.sessionId || ''}</title>
+          </circle>
+        ))}
+      </svg>
+      <p className="vc-note">Each point is one session. Correlation here does not imply causation.</p>
+    </div>
+  );
+}
+
+/** Donut chart of category distribution (proportions of actual selections). */
+export function DonutChart({ rows, colours = ['#6a11cb', '#2575fc', '#00c9a7', '#f59e0b', '#ef4444', '#8a90b8'] }) {
+  const real = (rows || []).filter((r) => r.count > 0);
+  if (!real.length) return null;
+  const total = real.reduce((a, r) => a + r.count, 0);
+  const R = 60, CX = 90, CY = 90, STROKE = 26;
+  let angle = -Math.PI / 2;
+  return (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+      <svg viewBox="0 0 180 180" style={{ width: 180, height: 180 }} role="img">
+        {real.map((r, i) => {
+          const frac = r.count / total;
+          const large = frac > 0.5 ? 1 : 0;
+          const a0 = angle, a1 = angle + frac * Math.PI * 2;
+          angle = a1;
+          const x0 = CX + R * Math.cos(a0), y0 = CY + R * Math.sin(a0);
+          const x1 = CX + R * Math.cos(a1), y1 = CY + R * Math.sin(a1);
+          return (
+            <path key={r.category} d={`M ${x0} ${y0} A ${R} ${R} 0 ${large} 1 ${x1} ${y1}`}
+              fill="none" stroke={colours[i % colours.length]} strokeWidth={STROKE}>
+              <title>{r.category}: {r.count} ({Math.round(frac * 100)}%)</title>
+            </path>
+          );
+        })}
+        <text x={CX} y={CY + 4} textAnchor="middle" fontSize="15" fill="#1e2340">{total}</text>
+        <text x={CX} y={CY + 20} textAnchor="middle" fontSize="8" fill="#8a90b8">selections</text>
+      </svg>
+      <div className="vc-chart-legend" style={{ flexDirection: 'column' }}>
+        {real.map((r, i) => (
+          <span key={r.category}>
+            <i style={{ background: colours[i % colours.length] }} />
+            {r.category} — {r.count} ({Math.round((r.count / total) * 100)}%)
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Stacked daily bars: one segment per tile (top tiles, rest lumped). */
+export function StackedDailyChart({ rows, topTiles = 5, unitLabel = 'selections' }) {
+  if (!rows || !rows.length) return null;
+  const totals = {};
+  for (const r of rows) for (const [t, n] of Object.entries(r.tiles)) totals[t] = (totals[t] || 0) + n;
+  const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, topTiles).map((e) => e[0]);
+  const colours = ['#6a11cb', '#2575fc', '#00c9a7', '#f59e0b', '#ef4444'];
+  const maxDay = Math.max(...rows.map((r) => Object.values(r.tiles).reduce((a, b) => a + b, 0)), 1);
+  const barW = Math.min(40, (W - PAD * 2) / rows.length - 6);
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
+        {rows.map((r, i) => {
+          const x = PAD + ((W - PAD * 2) / rows.length) * i + ((W - PAD * 2) / rows.length - barW) / 2;
+          let yCursor = H - PAD;
+          const scale = (H - PAD * 2) / maxDay;
+          return (
+            <g key={r.day}>
+              {top.map((t, ti) => {
+                const n = r.tiles[t] || 0;
+                if (!n) return null;
+                const h = n * scale;
+                yCursor -= h;
+                const rest = Object.entries(r.tiles)
+                  .filter(([k]) => !top.includes(k)).reduce((a, [, v]) => a + v, 0);
+                return (
+                  <rect key={t} x={x} y={yCursor} width={barW} height={h} fill={colours[ti % colours.length]}>
+                    <title>{r.day} — {t}: {n}{rest && ti === top.length - 1 ? ` (+${rest} other tiles)` : ''}</title>
+                  </rect>
+                );
+              })}
+              <text x={x + barW / 2} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">{r.day.slice(5)}</text>
+            </g>
+          );
+        })}
+        <text x={4} y={PAD - 6} fontSize="9" fill="#777">{unitLabel}</text>
+      </svg>
+      <div className="vc-chart-legend">
+        {top.map((t, ti) => <span key={t}><i style={{ background: colours[ti % colours.length] }} /> {t}</span>)}
+        <span><i style={{ background: '#ccc' }} /> other</span>
+      </div>
+    </div>
+  );
+}
+
+/** Time-of-day histogram (UTC hours; the reporting timezone is shown beside it). */
+export function TimeOfDayChart({ buckets }) {
+  if (!buckets || !buckets.some((b) => b.count > 0)) return null;
+  const max = Math.max(...buckets.map((b) => b.count));
+  const bw = (W - PAD * 2) / 24 - 2;
+  const scale = (H - PAD * 2) / max;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
+      {buckets.map((b) => (
+        <g key={b.hour}>
+          <rect x={PAD + b.hour * ((W - PAD * 2) / 24) + 1} y={H - PAD - b.count * scale}
+            width={bw} height={b.count * scale} fill="#2575fc">
+            <title>{String(b.hour).padStart(2, '0')}:00–{String(b.hour).padStart(2, '0')}:59 UTC — {b.count} selections</title>
+          </rect>
+          {b.hour % 3 === 0 && (
+            <text x={PAD + b.hour * ((W - PAD * 2) / 24) + ((W - PAD * 2) / 24) / 2} y={H - 8}
+              fontSize="8" fill="#555" textAnchor="middle">{b.hour}</text>
+          )}
+        </g>
+      ))}
+      <text x={W / 2} y={H - 1} fontSize="8" fill="#8a90b8" textAnchor="middle">hour of day (UTC)</text>
+    </svg>
+  );
+}
+
+/** Adaptation funnel: stages with conversion rates between them. */
+export function FunnelChart({ stages }) {
+  const real = (stages || []).filter((s) => s.n > 0);
+  if (!real.length) return null;
+  const maxN = Math.max(...real.map((s) => s.n));
+  return (
+    <div className="vc-funnel">
+      {real.map((s, i) => (
+        <div key={s.name} className="vc-funnel-row">
+          <div className="vc-funnel-bar" style={{ width: `${Math.max(8, (s.n / maxN) * 100)}%` }}>
+            <span>{s.n} {s.name}</span>
+          </div>
+          {s.of > 0 && (
+            <span className="vc-funnel-rate">
+              {i > 0 && s.of != null ? `${Math.round((s.n / s.of) * 100)}% of ${s.of} ${real[i - 1]?.name.toLowerCase()}` : ''}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Adaptation event timeline: one row per proposal, chronological markers.
+ * Marker types are distinct: eval / proposal / approved / rejected /
+ * acknowledged / applied. Unlinked (no proposalId) adoptions are shown too —
+ * an approval is never displayed as an adoption.
+ */
+const TL_COLOURS = {
+  EVALUATED: '#8a90b8', PROPOSED: '#6a11cb', DELIVERED: '#2575fc',
+  APPROVED: '#00c9a7', REJECTED: '#ef4444', RECEIVED_BY_DEVICE: '#2575fc',
+  APPLIED: '#10b981', ACKNOWLEDGED: '#10b981', APPLY_FAILED: '#ef4444',
+};
+export function AdaptationTimeline({ rows }) {
+  if (!rows || !rows.length) return null;
+  return (
+    <div className="vc-ad-timeline">
+      {rows.map((r) => (
+        <div key={r.proposalId} className="vc-ad-row">
+          <div className="vc-ad-head">
+            <code>{r.proposalId || 'unlinked adoption'}</code>
+            <span className="vc-badge" style={{ background: TL_COLOURS[r.terminalState] || '#8a90b8', color: '#fff' }}>
+              {r.terminalState}
+            </span>
+            {r.kind && <span className="vc-note">{r.kind} {JSON.stringify(r.change)}</span>}
+          </div>
+          <div className="vc-ad-marks">
+            {r.events.map((e, i) => (
+              <span key={i} className="vc-ad-mark" title={`${e.label}: ${e.at}`}>
+                <i style={{ background: TL_COLOURS[e.state] || '#8a90b8' }} />
+                {e.label}
+                <em>{e.at ? new Date(e.at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</em>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Horizontal share bars for tile usage (kept name for existing callers). */
+export function HBars({ rows, onSelect }) {
+  return <UsageBars rows={rows} onSelect={onSelect} />;
 }

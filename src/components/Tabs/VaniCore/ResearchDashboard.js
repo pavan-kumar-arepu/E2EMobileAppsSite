@@ -1,15 +1,35 @@
-// ResearchDashboard.js — Sections B–E of the unified research dashboard.
-// Data comes exclusively from VaniCore-persisted evidence collections
-// (researchData.js). NO mock data: an empty section states "no synced data".
-// Provenance (SYNTHETIC / DEV-TEST / PARTICIPANT) is always visible.
-import React, { useEffect, useState } from 'react';
+// ResearchDashboard.js — Patient Interaction & Adaptive Intelligence Dashboard.
+//
+// Sections (spec 2026-12-17):
+//   §1 global filters (date range incl. custom, participant, session, mode)
+//   §2 executive patient interaction summary
+//   §3 Patient Interaction Performance (latency P50/P90/P95, hit rate,
+//      prompted accuracy, retargeting, accuracy-vs-latency)
+//   §4 Patient Communication Patterns (top tiles, category donut, daily
+//      stacked activity, time-of-day, per-tile difficulty)
+//   §5 Adaptive Intelligence & Configuration Journey (event timeline, funnel,
+//      stage journey)
+//   §6 Did the Adaptation Actually Help? (before/after)
+//   §7 Patient Experience & Usability Evidence (KNOWN_GAPS shown honestly)
+//
+// Data: ONLY VaniCore-persisted evidence (researchData.js). NO mock data; an
+// empty section states "no synced data" and gaps are documented, not filled.
+// Prompted accuracy (PilotEvalMode) and free-mode hit rate are NEVER merged.
+import React, { useEffect, useMemo, useState } from 'react';
 import { db } from '../../../firebase';
 import { collection, getDocs, query, limit } from 'firebase/firestore';
 import {
   fetchSessions, fetchEvaluations, fetchLifecycle, fetchAdoptionRecords,
-  subscribeSessions, pilotEvalTrend, freeModeTrend, beforeAfter,
-  provenanceLabel,
+  fetchProposals, fetchInteractionEvents, subscribeSessions, inDateRange,
+  pilotEvalTrend, freeModeTrend, executiveSummary,
+  selectionUsage, categoryDistribution, dailySelectionsByTile,
+  timeOfDayUsage, perTileAccuracy, proposalLifecycleView, adaptationFunnel,
+  stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS,
 } from './researchData';
+import {
+  MultiLineChart, UsageBars, DonutChart, StackedDailyChart, TimeOfDayChart,
+  ScatterChart, FunnelChart, AdaptationTimeline,
+} from './charts';
 
 const Badge = ({ kind }) => {
   const map = {
@@ -25,37 +45,61 @@ const Empty = ({ what }) => (
   <div className="vc-thresh-state">No synced {what} yet — records appear automatically once VaniCore syncs.</div>
 );
 
-const MetricRow = ({ label, value, unit }) => (
-  <div className="vc-metric-row">
+const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
+const secs = (v) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(2)} s`);
+const fmtTime = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+};
+
+const MetricRow = ({ label, value, unit, hint }) => (
+  <div className="vc-metric-row" title={hint || undefined}>
     <span>{label}</span>
     <strong>{value === null || value === undefined ? '—' : `${value}${unit || ''}`}</strong>
   </div>
 );
 
-const Section = ({ title, children }) => (
+const GapNote = () => (
+  <details className="vc-gap-note">
+    <summary>⚠ Known data gaps & instrumentation needed (§9)</summary>
+    <ul>
+      {KNOWN_GAPS.map((g) => <li key={g}>{g}</li>)}
+    </ul>
+  </details>
+);
+
+const Section = ({ title, sub, children }) => (
   <div className="vc-section">
     <h3>{title}</h3>
+    {sub && <p className="vc-note">{sub}</p>}
     {children}
   </div>
 );
 
+const RANGES = [
+  { id: '7', label: 'Last 7 days' },
+  { id: '30', label: 'Last 30 days' },
+  { id: '90', label: 'Last 90 days' },
+  { id: 'all', label: 'All time' },
+  { id: 'custom', label: 'Custom range' },
+];
+
 export default function ResearchDashboard({ patientId: initialPatientId }) {
-  // The researcher/admin may not have a fixed patientId on `auth` — fall back to
-  // the most recent patients/{id}/sessions writers so the dashboard is never
-  // silently empty just because no id was passed in.
   const [patientId, setPatientId] = useState(initialPatientId);
   const [knownPatients, setKnownPatients] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
+  const [proposals, setProposals] = useState([]);
   const [lifecycle, setLifecycle] = useState([]);
   const [adoptions, setAdoptions] = useState([]);
+  const [events, setEvents] = useState(null);   // null = not fetched / unsupported
   const [status, setStatus] = useState('CONNECTED');
-  const [range, setRange] = useState('all'); // all | 7 | 30
+  const [range, setRange] = useState({ mode: 'all' });
+  const [modeFilter, setModeFilter] = useState('all');       // all | pilot | free
+  const [sessionFilter, setSessionFilter] = useState('all');  // 'all' | sessionId
   const [adoptedRevision, setAdoptedRevision] = useState(null);
 
-  // Discover patients that have session evidence, newest first by recordedAt.
-  // Firestore has no collection-group-free "list all patients" here, so we scan
-  // the patients collection for docs that have a sessions subcollection.
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -67,8 +111,6 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
     return () => { alive = false; };
   }, []);
 
-  // Defaults to the patient with the newest recorded session, so the dashboard
-  // shows data immediately instead of waiting for a manual selection.
   useEffect(() => {
     if (!patientId && knownPatients.length > 0) setPatientId(knownPatients[0]);
   }, [knownPatients, patientId]);
@@ -76,14 +118,17 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
   useEffect(() => {
     if (!patientId) return undefined;
     let alive = true;
+    setEvents(null);
     (async () => {
-      const [s, e, l, a] = await Promise.all([
+      const [s, e, p, l, a, ev] = await Promise.all([
         fetchSessions(patientId), fetchEvaluations(patientId),
-        fetchLifecycle(patientId), fetchAdoptionRecords(patientId),
+        fetchProposals(patientId), fetchLifecycle(patientId),
+        fetchAdoptionRecords(patientId), fetchInteractionEvents(patientId),
       ]);
-      if (alive) { setSessions(s); setEvaluations(e); setLifecycle(l); setAdoptions(a); }
-      // Surface query failures (rules, missing index) instead of showing an
-      // empty dashboard that looks like "no data yet".
+      if (alive) {
+        setSessions(s); setEvaluations(e); setProposals(p);
+        setLifecycle(l); setAdoptions(a); setEvents(ev);
+      }
       if (alive && s.length === 0) {
         try { await getDocs(query(collection(db, 'patients', patientId, 'sessions'), limit(1))); }
         catch (err) { console.error('[ResearchDashboard] sessions query failed:', err); }
@@ -93,16 +138,77 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
     return () => { alive = false; unsub(); };
   }, [patientId]);
 
-  const inRange = (rows, dayKey = 'recordedAt') => {
-    if (range === 'all') return rows;
-    const cutoff = Date.now() - range * 86400000;
-    return rows.filter((r) => new Date(r[dayKey] || 0).getTime() >= cutoff);
-  };
-  const ranged = inRange(sessions);
-  const pilots = pilotEvalTrend(ranged);
-  const free = freeModeTrend(ranged);
-  const latest = adoptions.filter((a) => !a.error).slice(-1)[0];
-  const ba = beforeAfter(ranged, adoptedRevision || latest?.revision);
+  // ── §1 filtering ─────────────────────────────────────────────────────────
+  const ranged = useMemo(() => inDateRange(sessions, range), [sessions, range]);
+  const filtered = useMemo(() => ranged.filter((s) => {
+    if (sessionFilter !== 'all' && (s.sessionId || s.id) !== sessionFilter) return false;
+    if (modeFilter === 'pilot' && !(s.pilotEval?.prompted > 0)) return false;
+    if (modeFilter === 'free' && s.calculated?.hitRate == null) return false;
+    return true;
+  }), [ranged, sessionFilter, modeFilter]);
+
+  const filteredEvents = useMemo(
+    () => inDateRange(events || [], range, 'timestamp'),
+    [events, range]);
+  const filteredEvals = useMemo(
+    () => inDateRange(evaluations, range), [evaluations, range]);
+  const filteredProposals = useMemo(() => {
+    const rows = proposals.map((p) => ({
+      ...p, recordedAt: p.recordedAt || (p.created_at ? new Date(p.created_at * 1000).toISOString() : null),
+    }));
+    return inDateRange(rows, range);
+  }, [proposals, range]);
+  const filteredAdoptions = useMemo(
+    () => inDateRange(adoptions, range, 'appliedAt'), [adoptions, range]);
+  const filteredLifecycle = useMemo(() => {
+    const rows = lifecycle.map((t) => ({ ...t, recordedAt: t.at }));
+    return inDateRange(rows, range);
+  }, [lifecycle, range]);
+
+  // ── derived views ────────────────────────────────────────────────────────
+  const pilots = pilotEvalTrend(filtered);
+  const free = freeModeTrend(filtered);
+  const summary = executiveSummary({
+    sessions: filtered, evaluations: filteredEvals, adoptions: filteredAdoptions,
+    proposals: filteredProposals, lifecycle: filteredLifecycle,
+  });
+  const usage = selectionUsage(filteredEvents);
+  const categories = categoryDistribution(filteredEvents);
+  const daily = dailySelectionsByTile(filteredEvents);
+  const tod = timeOfDayUsage(filteredEvents);
+  const tileAcc = perTileAccuracy(filtered);
+  const scatterRows = filtered.filter((s) =>
+    s.calculated?.timeToSelectMedianSec != null && s.calculated?.hitRate != null)
+    .map((s) => ({
+      sessionId: s.sessionId || s.id,
+      latency: s.calculated.timeToSelectMedianSec,
+      hit: s.calculated.hitRate,
+      label: `${(s.sessionId || s.id).slice(-15)} · dwell ${s.config?.dwell_seconds ?? '?'} s`,
+    }));
+  const lastAdoption = filteredAdoptions.filter((a) => !a.error).slice(-1)[0];
+  const revisionForBA = adoptedRevision || lastAdoption?.revision;
+  const ba = beforeAfter(filtered, revisionForBA, lastAdoption?.appliedAt);
+  const fun = adaptationFunnel({
+    evaluations: filteredEvals, proposals: filteredProposals,
+    lifecycle: filteredLifecycle, adoptions: filteredAdoptions,
+  });
+  const tlRows = proposalLifecycleView(filteredProposals, filteredLifecycle)
+    .map((v) => ({
+      ...v,
+      events: [
+        ...v.evidence.evaluations?.length
+          ? [{ state: 'EVALUATED', label: 'evaluated', at: v.evidence?.sessions?.[0] ? null : null }] : [],
+        { state: 'PROPOSED', label: 'proposed', at: v.createdAt },
+        ...v.transitions.map((t) => ({ state: t.to, label: t.to.toLowerCase(), at: t.at })),
+      ].filter((e, i, arr) => e.state && arr.findIndex((x) => x.state === e.state) === i),
+      terminalState: v.status === 'rejected' && v.terminalState !== 'REJECTED' ? 'REJECTED' : v.terminalState,
+    }));
+  // unlinked adoptions still deserve a row (approval ≠ adoption visibility)
+  const linkedIds = new Set(filteredProposals.map((p) => p.proposalId));
+  const unlinked = filteredAdoptions.filter((a) => !a.proposalId || !linkedIds.has(a.proposalId));
+  const journey = stageJourney(filtered, filteredAdoptions);
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local';
+  const sessionId = (s) => s.sessionId || s.id;
 
   return (
     <div className="vc-research" data-sync-status={status}>
@@ -110,96 +216,300 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         <span className={`vc-badge ${status === 'CONNECTED' ? 'badge-green' : 'badge-amber'}`}>
           {status === 'CONNECTED' ? '● live' : '◌ polling'}
         </span>
-        <select value={range} onChange={(e) => setRange(e.target.value)} aria-label="date range">
-          <option value="all">All time</option>
-          <option value="7">Last 7 days</option>
-          <option value="30">Last 30 days</option>
+        <span className="vc-note" title={`Reporting timezone: ${tz}`}>TZ: {tz} (UTC timestamps)</span>
+        <select value={range.mode === 'custom' ? 'custom' : range.mode === 'days' ? String(range.days) : 'all'}
+          onChange={(e) => {
+            const v = e.target.value;
+            setRange(v === 'custom' ? { mode: 'custom', from: '', to: '' }
+              : v === 'all' ? { mode: 'all' } : { mode: 'days', days: Number(v) });
+          }} aria-label="date range">
+          {RANGES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
         </select>
-        <select value={patientId || ''} onChange={(e) => setPatientId(e.target.value)} aria-label="patient">
-          {!patientId && <option value="">Select patient…</option>}
+        {range.mode === 'custom' && (
+          <span className="vc-custom-range">
+            <input type="date" aria-label="from" value={range.from || ''}
+              onChange={(e) => setRange({ ...range, from: e.target.value })} />
+            <input type="date" aria-label="to" value={range.to || ''}
+              onChange={(e) => setRange({ ...range, to: e.target.value })} />
+          </span>
+        )}
+        <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} aria-label="interaction mode">
+          <option value="all">All modes</option>
+          <option value="free">Free mode</option>
+          <option value="pilot">PilotEvalMode</option>
+        </select>
+        <select value={sessionFilter} onChange={(e) => setSessionFilter(e.target.value)} aria-label="session">
+          <option value="all">All sessions</option>
+          {ranged.map((s) => <option key={sessionId(s)} value={sessionId(s)}>{sessionId(s)?.slice(-13)}</option>)}
+        </select>
+        <select value={patientId || ''} onChange={(e) => setPatientId(e.target.value)} aria-label="participant">
+          {!patientId && <option value="">Select participant…</option>}
           {(patientId && !knownPatients.includes(patientId) ? [patientId, ...knownPatients] : knownPatients)
             .map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </div>
+      <p className="vc-note" style={{ textAlign: 'right', marginTop: -6 }}>
+        {filtered.length} session(s), {filtered.reduce((a, s) => a + (s.raw?.dwellAttempts || 0), 0)} recorded interactions
+        {events !== null && `, ${filteredEvents.length} dwell events`} in view
+        <Badge kind={provenanceLabel({ patientId })} />
+      </p>
       {!patientId && (
-        <div className="vc-thresh-state">Select a patient above — the dashboard reads patients/&#123;id&#125;/sessions and the adaptation evidence collections.</div>
+        <div className="vc-thresh-state">Select a participant above — the dashboard reads patients/&#123;id&#125;/sessions and the adaptation evidence collections.</div>
       )}
 
-      <Section title="B. Pilot Evaluation & Accuracy (prompted, known-target)">
-        {pilots.length === 0 ? <Empty what="PilotEvalMode sessions" /> : (
-          <>
-            {pilots.map((p) => (
-              <div key={p.sessionId} className="vc-metric-row">
-                <span>{p.day} · {p.sessionId} <Badge kind={provenanceLabel({ patientId: patientId })} /></span>
-                <strong>{Math.round(p.accuracy * 100)}% ({p.correct}/{p.prompted} prompted, {p.incorrect} incorrect)</strong>
-              </div>
-            ))}
-            <p className="vc-note">accuracy_vs_target — prompted evaluation. Never comparable with free-mode hit rate.</p>
-          </>
-        )}
+      {/* ── §2 Executive summary ─────────────────────────────────────────── */}
+      <Section title="A. Executive Patient Interaction Summary" sub="Latest measured values; prompted accuracy and free-mode hit rate are separate metrics.">
+        <MetricRow label="Total sessions" value={summary.totalSessions} />
+        <MetricRow label="Total successful selections (free mode)" value={summary.totalSelections} hint="confirmed dwell selections" />
+        <MetricRow label="Total recorded interactions" value={summary.totalInteractions} hint="dwell attempts" />
+        <MetricRow label="Latest hit rate (free mode)" value={summary.latestHitRate != null ? Math.round(summary.latestHitRate * 100) : null} unit="%" />
+        <MetricRow label="Latest prompted accuracy (PilotEvalMode)" value={summary.latestPilotAccuracy != null ? Math.round(summary.latestPilotAccuracy * 100) : null} unit="%" hint="known-target; NEVER comparable with hit rate" />
+        <MetricRow label="Median selection latency (P50)" value={secs(summary.p50)} />
+        <MetricRow label="P90 selection latency" value={secs(summary.p90)} />
+        <MetricRow label="P95 selection latency" value={summary.p95 == null ? 'not captured' : secs(summary.p95)} hint="device records P50/P90 only — gap documented, not invented" />
+        <MetricRow label="Retarget rate (latest)" value={summary.latestRetargetRate != null ? Math.round(summary.latestRetargetRate * 100) : null} unit="%" />
+        <MetricRow label="False activation rate"
+          value={summary.falseActivationsMeasured ? `${Math.round(summary.falseActivationRate * 100)}%` : 'not measured'}
+          hint="false selections / dwell attempts" />
+        <MetricRow label="Current verified adaptation stage" value={summary.stage?.label ?? null} hint="derived from the latest verified applied device configuration" />
+        <MetricRow label="Applied dwell configuration" value={summary.currentConfig.dwell != null ? `${summary.currentConfig.dwell} s` : null} />
+        <MetricRow label="Tile count / hit-zone" value={summary.currentConfig.tiles != null
+          ? `${summary.currentConfig.tiles} tiles${summary.currentConfig.hitZone ? `, ×${summary.currentConfig.hitZone} zones` : ''}` : null} />
+        <MetricRow label="Last device acknowledgement"
+          value={summary.lastAcknowledgement ? `rev ${summary.lastAcknowledgement.revision} · ${fmtTime(summary.lastAcknowledgement.at)}` : null} />
+        <MetricRow label="Open adaptation proposals" value={summary.openDifficulties} />
       </Section>
 
-      <Section title="C. Natural Interaction Analytics (free-mode)">
-        {free.length === 0 ? <Empty what="interaction sessions" /> : (
+      {/* ── §3 Patient Interaction Performance ───────────────────────────── */}
+      <Section title="B. Patient Interaction Performance" sub="Chronological, per session. Tooltips carry session id, revision, dwell and attempts.">
+        {free.length < 2 ? <Empty what="measured sessions (need ≥ 2 for a trend)" /> : (
           <>
-            <MetricRow label="Sessions" value={free.length} />
-            <MetricRow label="Latest hit rate" value={free.length ? Math.round(free[free.length - 1].hitRate * 100) : null} unit="%" />
-            <MetricRow label="Latest retarget rate" value={free.length ? Math.round(free[free.length - 1].retargetRate * 100) : null} unit="%" />
-            <MetricRow label="Median selection latency" value={free.length ? free[free.length - 1].medianTts?.toFixed(2) : null} unit=" s" />
-            <MetricRow label="P90 selection latency" value={free.length ? free[free.length - 1].p90Tts?.toFixed(2) : null} unit=" s" />
-          </>
-        )}
-      </Section>
-
-      <Section title="D. Adaptive Intelligence (evaluations — incl. no-proposal decisions)">
-        {evaluations.length === 0 ? <Empty what="adaptation evaluations" /> : (
-          evaluations.slice(-8).map((e) => (
-            <div key={e.evalId} className="vc-metric-row">
-              <span>{e.sessionId} · algorithm {e.algorithmVersion}</span>
-              <strong>{e.outcome}{e.emittedProposalId ? ` → ${e.emittedProposalId}` : ''}</strong>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph A — Selection latency trend</div>
+              <MultiLineChart
+                data={free.map((f, i) => ({
+                  day: f.day, p50: f.medianTts, p90: f.p90Tts,
+                  // §9 gap: P95 not recorded — series omitted rather than invented
+                  tooltip: `${f.sessionId?.slice(-13)} · rev ${f.revision ?? '?'} · dwell ${f.dwell ?? '?'} s · ${f.attempts ?? '?'} attempts`,
+                  labelKeyAlt: i,
+                }))}
+                labelKey="day" tipKey="tooltip"
+                series={[
+                  { key: 'p50', colour: '#1f5fa8', label: 'P50 (median)' },
+                  { key: 'p90', colour: '#f59e0b', label: 'P90' },
+                ]} />
+              <p className="vc-note">P95 omitted: the device records P50/P90 per session only (see data gaps).</p>
             </div>
-          ))
-        )}
-      </Section>
-
-      <Section title="E. Proposal & Adoption History (approval ≠ adoption)">
-        {lifecycle.length === 0 && adoptions.length === 0 ? <Empty what="proposal history" /> : (
-          <>
-            <MetricRow label="Adoption acknowledgements (device-applied)" value={adoptions.filter((a) => !a.error).length} />
-            {adoptions.slice(-3).map((a) => (
-              <div key={a.adoptId} className="vc-metric-row">
-                <span>revision {a.revision} · {a.deviceId} · {a.proposalId || 'unlinked'}</span>
-                <strong>{a.error ? 'APPLY_FAILED' : 'ACKNOWLEDGED'}</strong>
-              </div>
-            ))}
-            <div className="vc-metric-row">
-              <span>Adopted revision for before/after</span>
-              <select value={adoptedRevision || latest?.revision || ''} onChange={(e) => setAdoptedRevision(Number(e.target.value))}>
-                {[...new Set(adoptions.map((a) => a.revision))].map((r) => <option key={r} value={r}>revision {r}</option>)}
-              </select>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph B — Hit rate trend (free mode)</div>
+              <MultiLineChart
+                data={free.map((f) => ({
+                  day: f.day, hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
+                  tooltip: `${f.attempts ?? '?'} attempts`,
+                }))}
+                labelKey="day" tipKey="tooltip"
+                series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate %' }]} />
+              <p className="vc-note">Free-mode selection success. The measured attempt count rides each tooltip; percentages with tiny attempt counts are noisy.</p>
             </div>
-            {ba && ba.nPre > 0 && ba.nPost > 0 && (
-              <>
-                <MetricRow label={`Hit rate BEFORE rev ${ba.revision} (${ba.nPre} sessions)`}
-                  value={ba.before.hitRate && Math.round(ba.before.hitRate * 100)} unit="%" />
-                <MetricRow label={`Hit rate AFTER rev ${ba.revision} (${ba.nPost} sessions)`}
-                  value={ba.after.hitRate && Math.round(ba.after.hitRate * 100)} unit="%" />
-                <MetricRow label="Median TTS before → after"
-                  value={`${ba.before.medianTts?.toFixed(2)} → ${ba.after.medianTts?.toFixed(2)}`} unit=" s" />
-              </>
-            )}
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph C — Prompted accuracy trend (PilotEvalMode)</div>
+              {pilots.length < 2 ? <Empty what="prompted sessions (need ≥ 2)" /> : (
+                <MultiLineChart
+                  data={pilots.map((p) => ({
+                    day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
+                    tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
+                  }))}
+                  labelKey="day" tipKey="tooltip"
+                  series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target %' }]} />
+              )}
+              <p className="vc-note">Known-target prompted evaluation — separate metric class, never merged with free-mode hit rate.</p>
+            </div>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph D — Retargeting trend</div>
+              <MultiLineChart
+                data={free.map((f) => ({
+                  day: f.day, rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
+                  tooltip: `${f.attempts ?? '?'} attempts`,
+                }))}
+                labelKey="day" tipKey="tooltip"
+                series={[{ key: 'rt', colour: '#b04a3a', label: 'Retarget rate %' }]} />
+              <p className="vc-note">Rising retargeting = gaze repeatedly adjusting before a selection lands.</p>
+            </div>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph E — Accuracy vs latency</div>
+              {scatterRows.length === 0 ? <Empty what="sessions with both latency and hit rate" /> : (
+                <ScatterChart points={scatterRows.map((p) => ({ ...p, latency: p.latency, acc: p.hit * 100 }))}
+                  xKey="latency" yKey="acc" xLabel="median selection latency (s)" yLabel="hit rate %" />
+              )}
+            </div>
           </>
         )}
       </Section>
 
-      <Section title="Per-session detail">
-        {ranged.length === 0 ? <Empty what="sessions" /> : (
-          ranged.slice(-6).map((s) => (
-            <details key={s.sessionId || s.id} className="vc-session-detail">
+      {/* ── §4 Communication patterns ────────────────────────────────────── */}
+      <Section title="C. Patient Communication Patterns" sub="Actual recorded selections only (outcome = selected). Cancelled / previewed / unconfirmed dwells are excluded.">
+        {events === null ? <Empty what="interaction telemetry" /> : filteredEvents.filter((e) => e.outcome === 'selected').length === 0 ? (
+          <Empty what="recorded selections" />
+        ) : (
+          <>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph A — Most selected options</div>
+              <UsageBars rows={usage} onSelect={(r) => {
+                const rows = filteredEvents.filter((e) => e.tileId === r.tile && e.outcome === 'selected');
+                // eslint-disable-next-line no-alert
+                alert(`${r.tile} — ${r.count} selection(s)\nLast: ${fmtTime(r.lastAt)}\n\n` +
+                  rows.slice(-10).map((e) => `${fmtTime(e.timestamp)} · rev ${e.configRevision} · latency ${e.selectionLatencySec ?? '—'} s`).join('\n'));
+              }} />
+              <p className="vc-note">Click an option for its interaction history.</p>
+            </div>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph B — Selection distribution (configured tile categories)</div>
+              <DonutChart rows={categories} />
+            </div>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph C — Communication activity over time</div>
+              <StackedDailyChart rows={daily} />
+            </div>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph D — Time-of-day usage</div>
+              <TimeOfDayChart buckets={tod} />
+            </div>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph E — Selection difficulty by tile (attempts vs confirmed)</div>
+              {tileAcc.length === 0 ? <Empty what="per-tile session data" /> : (
+                <table className="vc-sh-table">
+                  <thead><tr><th>Tile</th><th>Attempts</th><th>Confirmed</th><th>Short misses</th><th>Per-tile hit rate</th></tr></thead>
+                  <tbody>
+                    {tileAcc.map((r) => (
+                      <tr key={r.tile}>
+                        <td>{r.tile}</td><td>{r.attempts}</td><td>{r.confirmed}</td><td>{r.shortMisses}</td>
+                        <td>{r.hitRate != null ? pct(r.hitRate) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="vc-note">A low per-tile hit rate with many short misses marks a selection difficulty — link this to §7 events.</p>
+            </div>
+          </>
+        )}
+      </Section>
+
+      {/* ── §5 Adaptive Intelligence lifecycle ───────────────────────────── */}
+      <Section title="D. Adaptive Intelligence & Configuration Journey"
+        sub="Approval ≠ acknowledgement ≠ applied. Each stage is shown from its own record.">
+        <div className="vc-chart-block">
+          <div className="vc-chart-title">Graph A — Adaptation event timeline</div>
+          {(tlRows.length === 0 && unlinked.length === 0) ? <Empty what="adaptation lifecycle records" /> : (
+            <AdaptationTimeline rows={[
+              ...tlRows,
+              ...unlinked.map((a) => ({
+                proposalId: null, kind: 'device adoption (unlinked)', change: {},
+                events: [{ state: a.error ? 'APPLY_FAILED' : 'APPLIED', label: a.error ? 'apply failed' : 'applied', at: a.appliedAt }],
+                terminalState: a.error ? 'APPLY_FAILED' : 'APPLIED',
+              })),
+            ]} />
+          )}
+          {tlRows.some((r) => r.proposalId && !r.events.some((e) => e.state === 'APPROVED')) && (
+            <p className="vc-note">Some proposals show no caregiver decision yet — pending in VaniCare.</p>
+          )}
+        </div>
+        <div className="vc-chart-block">
+          <div className="vc-chart-title">Graph B — Proposal-to-adoption funnel</div>
+          <FunnelChart stages={fun.stages} />
+          {fun.rejected > 0 && <p className="vc-note">{fun.rejected} proposal(s) rejected by the caregiver.</p>}
+        </div>
+        <div className="vc-chart-block">
+          <div className="vc-chart-title">Graph C — Adaptation stage journey</div>
+          {journey.length === 0 ? <Empty what="verified configuration changes" /> : (
+            <table className="vc-sh-table">
+              <thead><tr><th>From</th><th>To</th><th>At (revision)</th><th>Config after</th><th>Proposal</th></tr></thead>
+              <tbody>
+                {journey.map((j, i) => (
+                  <tr key={`${j.revision}-${i}`}>
+                    <td>{journey[i - 1]?.stage.label ?? '— (initial)'}</td>
+                    <td>{j.stage.label}</td>
+                    <td>rev {j.revision} · {fmtTime(j.at)}</td>
+                    <td>{j.config.dwell ?? '—'} s · {j.config.tiles ?? '—'} tiles{j.config.hitZone ? ` · ×${j.config.hitZone}` : ''}</td>
+                    <td>{j.proposalId ? <code>{j.proposalId}</code> : 'unlinked'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="vc-note">Transitions are derived from VERIFIED applied device configurations, never from a generated proposal alone.</p>
+        </div>
+      </Section>
+
+      {/* ── §6 Before/after ─────────────────────────────────────────────── */}
+      <Section title="E. Did the Adaptation Actually Help?" sub="Comparable windows (up to 4 sessions each side of the adoption). Equal metrics only; prompted and free-mode stay separate.">
+        <div className="vc-metric-row">
+          <span>Adopted revision for comparison</span>
+          <select value={revisionForBA || ''} onChange={(e) => setAdoptedRevision(Number(e.target.value))}>
+            {[...new Set(filteredAdoptions.map((a) => a.revision))].map((r) => <option key={r} value={r}>revision {r}</option>)}
+          </select>
+        </div>
+        {!ba || ba.nPre === 0 || ba.nPost === 0 ? (
+          <Empty what="sessions on both sides of the adoption" />
+        ) : (
+          <>
+            <table className="vc-sh-table">
+              <thead><tr><th>Metric</th><th>Before ({ba.nPre} sessions)</th><th>After ({ba.nPost} sessions)</th><th>Change</th></tr></thead>
+              <tbody>
+                <tr><td>Free-mode hit rate</td><td>{pct(ba.hitRate.before)}</td><td>{pct(ba.hitRate.after)}</td>
+                  <td>{ba.hitRate.change != null ? `${ba.hitRate.change > 0 ? '+' : ''}${Math.round(ba.hitRate.change * 100)} pp` : '—'}</td></tr>
+                <tr><td>Retarget rate</td><td>{pct(ba.retargetRate.before)}</td><td>{pct(ba.retargetRate.after)}</td>
+                  <td>{ba.retargetRate.change != null ? `${ba.retargetRate.change > 0 ? '+' : ''}${Math.round(ba.retargetRate.change * 100)} pp` : '—'}</td></tr>
+                <tr><td>Median latency (P50)</td><td>{secs(ba.p50.before)}</td><td>{secs(ba.p50.after)}</td>
+                  <td>{ba.p50.change != null ? `${ba.p50.change > 0 ? '+' : ''}${ba.p50.change.toFixed(2)} s` : '—'}</td></tr>
+                <tr><td>P90 latency</td><td>{secs(ba.p90.before)}</td><td>{secs(ba.p90.after)}</td>
+                  <td>{ba.p90.change != null ? `${ba.p90.change > 0 ? '+' : ''}${ba.p90.change.toFixed(2)} s` : '—'}</td></tr>
+                <tr><td>Prompted accuracy</td><td>{pct(ba.pilotAccuracy.before)}</td><td>{pct(ba.pilotAccuracy.after)}</td>
+                  <td>{ba.pilotAccuracy.change != null ? `${ba.pilotAccuracy.change > 0 ? '+' : ''}${Math.round(ba.pilotAccuracy.change * 100)} pp` : '—'}</td></tr>
+                <tr><td>False activation rate</td><td>{ba.falseActivationRate.before != null ? pct(ba.falseActivationRate.before) : 'not measured'}</td>
+                  <td>{ba.falseActivationRate.after != null ? pct(ba.falseActivationRate.after) : 'not measured'}</td>
+                  <td>{ba.falseActivationRate.change != null ? `${ba.falseActivationRate.change > 0 ? '+' : ''}${Math.round(ba.falseActivationRate.change * 100)} pp` : '—'}</td></tr>
+              </tbody>
+            </table>
+            <p className="vc-note">
+              Interpretation (research, not clinical):{' '}
+              <strong>{{
+                IMPROVEMENT_OBSERVED: '✅ improvement observed',
+                NO_MEANINGFUL_CHANGE: '→ no meaningful change observed',
+                PERFORMANCE_DECLINED: '⚠ performance declined',
+                INSUFFICIENT_EVIDENCE: 'insufficient evidence',
+              }[ba.interpretation]}</strong>. Sessions compared:{' '}
+              {ba.preSessionIds.slice(-2).map((s) => s.slice(-13)).join(', ')} → {ba.postSessionIds.slice(0, 2).map((s) => s.slice(-13)).join(', ')}
+            </p>
+          </>
+        )}
+      </Section>
+
+      {/* ── §7 Usability evidence ────────────────────────────────────────── */}
+      <Section title="F. Patient Experience & Usability Evidence"
+        sub="Difficulty reports stay subjective records — they are never converted into accuracy numbers.">
+        <div className="vc-thresh-state">
+          Usability events (device/patient/caregiver reports) are captured in the device-local{' '}
+          <code>&#123;patientId&#125;_usability.ndjson</code> but are NOT yet synced to Firestore, so this
+          cloud dashboard cannot display them without fabricating data. Required instrumentation:
+          sync usability events to <code>patients/&#123;id&#125;/usabilityEvents</code> in VaniCore's
+          adaptation_evidence writer. Local review meanwhile:{' '}
+          <code>scripts/</code> or the device evidence folder.
+        </div>
+        <GapNote />
+      </Section>
+
+      {/* ── per-session detail ───────────────────────────────────────────── */}
+      <Section title="Per-session detail (traceability)">
+        {filtered.length === 0 ? <Empty what="sessions" /> : (
+          filtered.slice(-6).map((s) => (
+            <details key={sessionId(s)} className="vc-session-detail">
               <summary>
-                {s.sessionId || s.id} · <Badge kind={provenanceLabel(s)} /> · rev {s.config?.revision ?? '?'}
+                {sessionId(s)} · <Badge kind={provenanceLabel(s)} /> · rev {s.config?.revision ?? '?'}
+                {s.config?.dwell_seconds != null && ` · ${s.config.dwell_seconds} s dwell`}
+                {s.config?.hit_zone_factor != null && ` · ×${s.config.hit_zone_factor} zones`}
               </summary>
-              <pre>{JSON.stringify({ raw: s.raw, calculated: s.calculated, pilotEval: s.pilotEval, perTile: s.perTile }, null, 2)}</pre>
+              <pre>{JSON.stringify({ raw: s.raw, calculated: s.calculated, pilotEval: s.pilotEval, perTile: s.perTile, config: s.config }, null, 2)}</pre>
             </details>
           ))
         )}
