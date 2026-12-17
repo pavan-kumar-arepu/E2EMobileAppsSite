@@ -4,7 +4,36 @@
 // real <title>/<desc> for accessibility and shows an empty state, not zero.
 import React from 'react';
 
-const W = 560, H = 180, PAD = 28;
+const W = 560, H = 200, PAD = 34;
+
+/** Axis frame: gridlines + y labels + x labels. Shared by cartesian charts. */
+function Axes({ max, yUnit = '', xLabels = [], xTickIdx = [] }) {
+  return (
+    <g>
+      {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+        const v = max * f;
+        const y = H - PAD - f * (H - PAD * 2);
+        return (
+          <g key={f}>
+            <line x1={PAD} x2={W - PAD / 2} y1={y} y2={y} stroke="#e3e6f2" strokeDasharray="3 3" />
+            <text x={PAD - 5} y={y + 3} fontSize="9" fill="#8a90b8" textAnchor="end">
+              {Number.isInteger(v) ? v : v.toFixed(1)}{yUnit}
+            </text>
+          </g>
+        );
+      })}
+      <line x1={PAD} x2={W - PAD / 2} y1={H - PAD} y2={H - PAD} stroke="#8a90b8" />
+      <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H - PAD} stroke="#8a90b8" />
+      <text x={8} y={PAD - 14} fontSize="9" fill="#4a5280">{yUnit && `▲ ${yUnit}`}</text>
+      {xLabels.map((l, i) => xTickIdx.includes(i) && (
+        <text key={i} x={xLabelX(i, xLabels.length)} y={H - PAD + 13} fontSize="9" fill="#555" textAnchor="middle">
+          {String(l).slice(5)}
+        </text>
+      ))}
+    </g>
+  );
+}
+const xLabelX = (i, n) => PAD + ((W - PAD * 1.5) / Math.max(n - 1, 1)) * i;
 
 /** Vertical bars, one per row of `data`; values 0..100 for percent metrics. */
 export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', colour = '#2f7d5f', unit = '%' }) {
@@ -49,50 +78,92 @@ export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', 
  * null value are skipped (never drawn as zero). Optional tooltip on hover via
  * <title> on each marker: session id, revision, dwell, attempts.
  */
-export function MultiLineChart({ data, labelKey = 'day', series, tipKey }) {
+/**
+ * Multi-series line chart with REAL X/Y axes and a hover crosshair tooltip:
+ * hovering anywhere on the plot reveals the nearest session's values for every
+ * series, its label, and the extra `tip` fields. Points with null values are
+ * skipped (never drawn as zero).
+ */
+export function MultiLineChart({ data, labelKey = 'day', series, tip, xLabel = 'session date' }) {
+  const [hover, setHover] = React.useState(null);
   if (!data || data.length < 2) return null;
   const vals = data.flatMap((d) => series.map((s) => d[s.key])).filter((v) => typeof v === 'number');
   if (!vals.length) return null;
-  const max = Math.max(...vals);
-  const min = Math.min(...vals);
+  const niceMax = (v) => {
+    const m = Math.max(v, 1);
+    const pow = 10 ** Math.floor(Math.log10(m));
+    return Math.ceil(m / (pow / 2)) * (pow / 2);
+  };
+  const max = niceMax(Math.max(...vals));
+  const min = 0;   // metrics here are ratios/seconds — a zero baseline is honest
   const span = max - min || 1;
   const scale = (v) => (H - PAD * 2) * ((v - min) / span);
-  const stepX = (W - PAD * 2) / (data.length - 1);
+  const stepX = (W - PAD * 1.5) / (data.length - 1);
+  const X = (i) => PAD + i * stepX;
+  const onMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * W;
+    const i = Math.max(0, Math.min(data.length - 1, Math.round((px - PAD) / stepX)));
+    setHover(i);
+  };
+  const tipLines = hover != null ? [
+    String(data[hover][labelKey]),
+    ...series.filter((s) => typeof data[hover][s.key] === 'number')
+      .map((s) => `${s.label}: ${Number(data[hover][s.key]).toFixed(2)}`),
+    ...(tip ? (data[hover][tip] ? [data[hover][tip]] : []) : []),
+  ] : null;
   return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
+    <div className="vc-chart-wrap">
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 680 }} role="img"
+        onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+        <defs>
+          <linearGradient id="hoverBand" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2575fc" stopOpacity="0.10" />
+            <stop offset="100%" stopColor="#2575fc" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <Axes max={max} yUnit={series[0]?.unit || ''}
+          xLabels={data.map((d) => d[labelKey])}
+          xTickIdx={[0, Math.floor((data.length - 1) / 2), data.length - 1]} />
+        {hover != null && (
+          <g>
+            <rect x={X(hover) - stepX / 2} y={PAD / 2} width={stepX}
+              height={H - PAD - PAD / 2} fill="url(#hoverBand)" />
+            <line x1={X(hover)} x2={X(hover)} y1={PAD / 2} y2={H - PAD} stroke="#2575fc" strokeDasharray="2 2" />
+          </g>
+        )}
         {series.map((s) => {
           const pts = data.map((d, i) => ({ v: d[s.key], i }))
             .filter((p) => typeof p.v === 'number');
           if (!pts.length) return null;
-          const path = pts.map((p) => `${PAD + p.i * stepX},${H - PAD - scale(p.v)}`).join(' ');
+          const path = pts.map((p) => `${X(p.i)},${H - PAD - scale(p.v)}`).join(' ');
           return (
             <g key={s.key}>
-              <polyline points={path} fill="none" stroke={s.colour} strokeWidth="2.2">
-                <title>{s.label}</title>
-              </polyline>
+              <polyline points={path} fill="none" stroke={s.colour} strokeWidth="2.2" />
               {pts.map((p) => (
-                <circle key={p.i} cx={PAD + p.i * stepX} cy={H - PAD - scale(p.v)} r="3" fill={s.colour}>
-                  <title>
-                    {data[p.i][tipKey || labelKey] || data[p.i][labelKey]} — {s.label}: {typeof p.v === 'number' ? p.v.toFixed(2) : p.v}
-                    {data[p.i].tooltip ? `\n${data[p.i].tooltip}` : ''}
-                  </title>
+                <circle key={p.i} cx={X(p.i)} cy={H - PAD - scale(p.v)}
+                  r={hover === p.i ? 5 : 3} fill={s.colour} stroke="#fff" strokeWidth={hover === p.i ? 1.5 : 0}>
+                  <title>{data[p.i][labelKey]} — {s.label}: {Number(p.v).toFixed(2)}
+                    {data[p.i][tip] ? `\n${data[p.i][tip]}` : ''}</title>
                 </circle>
               ))}
             </g>
           );
         })}
-        {/* x labels: first, middle, last */}
-        {[0, Math.floor((data.length - 1) / 2), data.length - 1].map((i) => (
-          <text key={i} x={PAD + i * stepX} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">
-            {String(data[i][labelKey]).slice(5)}
-          </text>
-        ))}
+        {hover != null && tipLines && (
+          <g>
+            {tipLines.map((line, li) => (
+              <text key={li} x={Math.min(X(hover) + 8, W - 150)} y={PAD / 2 + 12 + li * 12}
+                fontSize="9.5" fill="#1e2340" style={{ fontWeight: li === 0 ? 600 : 400 }}>
+                {line}
+              </text>
+            ))}
+          </g>
+        )}
+        <text x={W / 2} y={H - 2} fontSize="9" fill="#8a90b8" textAnchor="middle">{xLabel}</text>
       </svg>
       <div className="vc-chart-legend">
-        {series.map((s) => (
-          <span key={s.key}><i style={{ background: s.colour }} /> {s.label}</span>
-        ))}
+        {series.map((s) => <span key={s.key}><i style={{ background: s.colour }} /> {s.label}</span>)}
       </div>
     </div>
   );
@@ -153,6 +224,7 @@ export function UsageBars({ rows, unit = '%', onSelect }) {
 
 /** Scatter plot — latency vs accuracy, one point per session. */
 export function ScatterChart({ points, xKey, yKey, xLabel, yLabel }) {
+  const [hover, setHover] = React.useState(null);
   const real = (points || []).filter((p) => typeof p[xKey] === 'number' && typeof p[yKey] === 'number');
   if (real.length < 1) return null;
   const W2 = 360, H2 = 220;
@@ -163,19 +235,38 @@ export function ScatterChart({ points, xKey, yKey, xLabel, yLabel }) {
   const sx = (v) => PAD + (W2 - PAD * 2) * ((v - xMin) / (xMax - xMin || 1));
   const sy = (v) => H2 - PAD - (H2 - PAD * 2) * ((v - yMin) / (yMax - yMin || 1));
   return (
-    <div>
-      <svg viewBox={`0 0 ${W2} ${H2}`} style={{ width: '100%', maxWidth: 420 }} role="img">
-        <line x1={PAD} x2={W2 - PAD / 2} y1={H2 - PAD} y2={H2 - PAD} stroke="#999" />
-        <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H2 - PAD} stroke="#999" />
-        <text x={W2 / 2} y={H2 - 6} fontSize="10" fill="#555" textAnchor="middle">{xLabel}</text>
-        <text x={10} y={H2 / 2} fontSize="10" fill="#555" transform={`rotate(-90 10 ${H2 / 2})`} textAnchor="middle">{yLabel}</text>
+    <div className="vc-chart-wrap">
+      <svg viewBox={`0 0 ${W2} ${H2}`} style={{ width: '100%', maxWidth: 420 }} role="img"
+        onMouseLeave={() => setHover(null)}>
+        {/* y gridlines with numeric labels */}
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+          const v = yMin + f * (yMax - yMin);
+          const y = H2 - PAD - f * (H2 - PAD * 2);
+          return (
+            <g key={f}>
+              <line x1={PAD} x2={W2 - PAD / 2} y1={y} y2={y} stroke="#e3e6f2" strokeDasharray="3 3" />
+              <text x={PAD - 5} y={y + 3} fontSize="9" fill="#8a90b8" textAnchor="end">{v.toFixed(1)}</text>
+            </g>
+          );
+        })}
+        <line x1={PAD} x2={W2 - PAD / 2} y1={H2 - PAD} y2={H2 - PAD} stroke="#8a90b8" />
+        <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H2 - PAD} stroke="#8a90b8" />
+        <text x={W2 / 2} y={H2 - 6} fontSize="10" fill="#8a90b8" textAnchor="middle">{xLabel} →</text>
+        <text x={10} y={H2 / 2} fontSize="10" fill="#8a90b8" transform={`rotate(-90 10 ${H2 / 2})`} textAnchor="middle">{yLabel} →</text>
         {real.map((p, i) => (
-          <circle key={i} cx={sx(p[xKey])} cy={sy(p[yKey])} r="4.5" fill="#1f5fa8" opacity="0.75">
+          <circle key={i} cx={sx(p[xKey])} cy={sy(p[yKey])} r={hover === i ? 6.5 : 4.5}
+            fill={hover === i ? '#6a11cb' : '#1f5fa8'} opacity={hover === i ? 1 : 0.75}
+            onMouseEnter={() => setHover(i)}>
             <title>{p.label || p.sessionId || ''}</title>
           </circle>
         ))}
+        {hover != null && (
+          <text x={Math.min(sx(real[hover][xKey]) + 8, W2 - 130)} y={PAD / 2 + 10} fontSize="9.5" fill="#1e2340" style={{ fontWeight: 600 }}>
+            {real[hover][xKey].toFixed(2)} s · {real[hover][yKey].toFixed(0)}%
+          </text>
+        )}
       </svg>
-      <p className="vc-note">Each point is one session. Correlation here does not imply causation.</p>
+      <p className="vc-note">Each point is one session (hover for its values). Correlation here does not imply causation.</p>
     </div>
   );
 }
@@ -227,14 +318,27 @@ export function StackedDailyChart({ rows, topTiles = 5, unitLabel = 'selections'
   const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, topTiles).map((e) => e[0]);
   const colours = ['#6a11cb', '#2575fc', '#00c9a7', '#f59e0b', '#ef4444'];
   const maxDay = Math.max(...rows.map((r) => Object.values(r.tiles).reduce((a, b) => a + b, 0)), 1);
-  const barW = Math.min(40, (W - PAD * 2) / rows.length - 6);
+  const barW = Math.min(40, (W - PAD * 1.5) / rows.length - 6);
+  const scale = (H - PAD * 2) / maxDay;
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
+        {/* y gridlines + numeric labels */}
+        {[0, 0.5, 1].map((f) => (
+          <g key={f}>
+            <line x1={PAD} x2={W - PAD / 2} y1={H - PAD - f * (H - PAD * 2)} y2={H - PAD - f * (H - PAD * 2)}
+              stroke="#e3e6f2" strokeDasharray="3 3" />
+            <text x={PAD - 5} y={H - PAD - f * (H - PAD * 2) + 3} fontSize="9" fill="#8a90b8" textAnchor="end">
+              {Math.round(maxDay * f)}
+            </text>
+          </g>
+        ))}
+        <line x1={PAD} x2={W - PAD / 2} y1={H - PAD} y2={H - PAD} stroke="#8a90b8" />
+        <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H - PAD} stroke="#8a90b8" />
         {rows.map((r, i) => {
-          const x = PAD + ((W - PAD * 2) / rows.length) * i + ((W - PAD * 2) / rows.length - barW) / 2;
+          const x = PAD + ((W - PAD * 1.5) / rows.length) * i + ((W - PAD * 1.5) / rows.length - barW) / 2;
           let yCursor = H - PAD;
-          const scale = (H - PAD * 2) / maxDay;
+          const total = Object.values(r.tiles).reduce((a, b) => a + b, 0);
           return (
             <g key={r.day}>
               {top.map((t, ti) => {
@@ -242,19 +346,17 @@ export function StackedDailyChart({ rows, topTiles = 5, unitLabel = 'selections'
                 if (!n) return null;
                 const h = n * scale;
                 yCursor -= h;
-                const rest = Object.entries(r.tiles)
-                  .filter(([k]) => !top.includes(k)).reduce((a, [, v]) => a + v, 0);
                 return (
                   <rect key={t} x={x} y={yCursor} width={barW} height={h} fill={colours[ti % colours.length]}>
-                    <title>{r.day} — {t}: {n}{rest && ti === top.length - 1 ? ` (+${rest} other tiles)` : ''}</title>
+                    <title>{r.day} — {t}: {n} (day total {total})</title>
                   </rect>
                 );
               })}
-              <text x={x + barW / 2} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">{r.day.slice(5)}</text>
+              <text x={x + barW / 2} y={H - PAD + 13} fontSize="9" fill="#555" textAnchor="middle">{r.day.slice(5)}</text>
             </g>
           );
         })}
-        <text x={4} y={PAD - 6} fontSize="9" fill="#777">{unitLabel}</text>
+        <text x={4} y={PAD - 14} fontSize="9" fill="#4a5280">▲ {unitLabel}</text>
       </svg>
       <div className="vc-chart-legend">
         {top.map((t, ti) => <span key={t}><i style={{ background: colours[ti % colours.length] }} /> {t}</span>)}
@@ -266,26 +368,48 @@ export function StackedDailyChart({ rows, topTiles = 5, unitLabel = 'selections'
 
 /** Time-of-day histogram (UTC hours; the reporting timezone is shown beside it). */
 export function TimeOfDayChart({ buckets }) {
+  const [hover, setHover] = React.useState(null);
   if (!buckets || !buckets.some((b) => b.count > 0)) return null;
   const max = Math.max(...buckets.map((b) => b.count));
-  const bw = (W - PAD * 2) / 24 - 2;
+  const bw = (W - PAD * 1.5) / 24 - 2;
   const scale = (H - PAD * 2) / max;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img">
-      {buckets.map((b) => (
-        <g key={b.hour}>
-          <rect x={PAD + b.hour * ((W - PAD * 2) / 24) + 1} y={H - PAD - b.count * scale}
-            width={bw} height={b.count * scale} fill="#2575fc">
-            <title>{String(b.hour).padStart(2, '0')}:00–{String(b.hour).padStart(2, '0')}:59 UTC — {b.count} selections</title>
-          </rect>
-          {b.hour % 3 === 0 && (
-            <text x={PAD + b.hour * ((W - PAD * 2) / 24) + ((W - PAD * 2) / 24) / 2} y={H - 8}
-              fontSize="8" fill="#555" textAnchor="middle">{b.hour}</text>
-          )}
-        </g>
-      ))}
-      <text x={W / 2} y={H - 1} fontSize="8" fill="#8a90b8" textAnchor="middle">hour of day (UTC)</text>
-    </svg>
+    <div className="vc-chart-wrap">
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 640 }} role="img"
+        onMouseLeave={() => setHover(null)}>
+        {[0, 0.5, 1].map((f) => (
+          <g key={f}>
+            <line x1={PAD} x2={W - PAD / 2} y1={H - PAD - f * (H - PAD * 2)} y2={H - PAD - f * (H - PAD * 2)}
+              stroke="#e3e6f2" strokeDasharray="3 3" />
+            <text x={PAD - 5} y={H - PAD - f * (H - PAD * 2) + 3} fontSize="9" fill="#8a90b8" textAnchor="end">
+              {Math.round(max * f)}
+            </text>
+          </g>
+        ))}
+        <line x1={PAD} x2={W - PAD / 2} y1={H - PAD} y2={H - PAD} stroke="#8a90b8" />
+        <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H - PAD} stroke="#8a90b8" />
+        {buckets.map((b) => (
+          <g key={b.hour}>
+            <rect x={PAD + b.hour * ((W - PAD * 1.5) / 24) + 1} y={H - PAD - b.count * scale}
+              width={bw} height={b.count * scale} fill={hover === b.hour ? '#6a11cb' : '#2575fc'}
+              onMouseEnter={() => setHover(b.hour)}>
+              <title>{String(b.hour).padStart(2, '0')}:00–{String(b.hour).padStart(2, '0')}:59 UTC — {b.count} selections</title>
+            </rect>
+            {b.hour % 3 === 0 && (
+              <text x={PAD + b.hour * ((W - PAD * 1.5) / 24) + ((W - PAD * 1.5) / 24) / 2} y={H - PAD + 13}
+                fontSize="8" fill="#555" textAnchor="middle">{b.hour}</text>
+            )}
+          </g>
+        ))}
+        {hover != null && (
+          <text x={Math.min(PAD + hover * ((W - PAD * 1.5) / 24) + 8, W - 120)} y={PAD / 2 + 10}
+            fontSize="9.5" fill="#1e2340" style={{ fontWeight: 600 }}>
+            {String(hover).padStart(2, '0')}:00 UTC · {buckets[hover].count} selections
+          </text>
+        )}
+        <text x={W / 2} y={H - 2} fontSize="9" fill="#8a90b8" textAnchor="middle">hour of day (UTC)</text>
+      </svg>
+    </div>
   );
 }
 

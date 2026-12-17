@@ -69,13 +69,34 @@ const GapNote = () => (
   </details>
 );
 
-const Section = ({ title, sub, children }) => (
-  <div className="vc-section">
-    <h3>{title}</h3>
-    {sub && <p className="vc-note">{sub}</p>}
-    {children}
-  </div>
-);
+const Section = ({ title, sub, children, collapsible, defaultOpen = true }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  if (!collapsible) {
+    return (
+      <div className="vc-section">
+        <h3>{title}</h3>
+        {sub && <p className="vc-note">{sub}</p>}
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div className="vc-section vc-section-collapsible">
+      <button type="button" className="vc-section-toggle" onClick={() => setOpen(!open)}
+        aria-expanded={open}>
+        <span className="vc-section-caret" style={{ transform: open ? 'rotate(90deg)' : 'none' }}>▸</span>
+        <h3 style={{ margin: 0 }}>{title}</h3>
+        {!open && sub && <span className="vc-note" style={{ marginLeft: 10 }}>{sub}</span>}
+      </button>
+      {open && (
+        <>
+          {sub && <p className="vc-note">{sub}</p>}
+          {children}
+        </>
+      )}
+    </div>
+  );
+};
 
 const RANGES = [
   { id: '7', label: 'Last 7 days' },
@@ -257,8 +278,11 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         <div className="vc-thresh-state">Select a participant above — the dashboard reads patients/&#123;id&#125;/sessions and the adaptation evidence collections.</div>
       )}
 
-      {/* ── §2 Executive summary ─────────────────────────────────────────── */}
-      <Section title="A. Executive Patient Interaction Summary" sub="Latest measured values; prompted accuracy and free-mode hit rate are separate metrics.">
+      {/* ── §2 Executive summary — COLLAPSIBLE: headline row visible, detail on demand ── */}
+      <Section title="A. Executive Patient Interaction Summary"
+        sub="Latest measured values; prompted accuracy and free-mode hit rate are separate metrics."
+        collapsible defaultOpen={false}>
+        <div className="vc-metric-grid">
         <MetricRow label="Total sessions" value={summary.totalSessions} />
         <MetricRow label="Total successful selections (free mode)" value={summary.totalSelections} hint="confirmed dwell selections" />
         <MetricRow label="Total recorded interactions" value={summary.totalInteractions} hint="dwell attempts" />
@@ -278,6 +302,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         <MetricRow label="Last device acknowledgement"
           value={summary.lastAcknowledgement ? `rev ${summary.lastAcknowledgement.revision} · ${fmtTime(summary.lastAcknowledgement.at)}` : null} />
         <MetricRow label="Open adaptation proposals" value={summary.openDifficulties} />
+        </div>
       </Section>
 
       {/* ── §3 Patient Interaction Performance ───────────────────────────── */}
@@ -293,10 +318,10 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                   tooltip: `${f.sessionId?.slice(-13)} · rev ${f.revision ?? '?'} · dwell ${f.dwell ?? '?'} s · ${f.attempts ?? '?'} attempts`,
                   labelKeyAlt: i,
                 }))}
-                labelKey="day" tipKey="tooltip"
+                labelKey="day" tip="tooltip" xLabel="session date"
                 series={[
-                  { key: 'p50', colour: '#1f5fa8', label: 'P50 (median)' },
-                  { key: 'p90', colour: '#f59e0b', label: 'P90' },
+                  { key: 'p50', colour: '#1f5fa8', label: 'P50 (median)', unit: 's' },
+                  { key: 'p90', colour: '#f59e0b', label: 'P90', unit: 's' },
                 ]} />
               <p className="vc-note">P95 omitted: the device records P50/P90 per session only (see data gaps).</p>
             </div>
@@ -307,8 +332,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                   day: f.day, hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
                   tooltip: `${f.attempts ?? '?'} attempts`,
                 }))}
-                labelKey="day" tipKey="tooltip"
-                series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate %' }]} />
+                labelKey="day" tip="tooltip" xLabel="session date"
+                series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate', unit: '%' }]} />
               <p className="vc-note">Free-mode selection success. The measured attempt count rides each tooltip; percentages with tiny attempt counts are noisy.</p>
             </div>
             <div className="vc-chart-block">
@@ -319,8 +344,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                     day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
                     tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
                   }))}
-                  labelKey="day" tipKey="tooltip"
-                  series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target %' }]} />
+                  labelKey="day" tip="tooltip" xLabel="session date"
+                  series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
               )}
               <p className="vc-note">Known-target prompted evaluation — separate metric class, never merged with free-mode hit rate.</p>
             </div>
@@ -331,15 +356,15 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                   day: f.day, rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
                   tooltip: `${f.attempts ?? '?'} attempts`,
                 }))}
-                labelKey="day" tipKey="tooltip"
-                series={[{ key: 'rt', colour: '#b04a3a', label: 'Retarget rate %' }]} />
+                labelKey="day" tip="tooltip" xLabel="session date"
+                series={[{ key: 'rt', colour: '#b04a3a', label: 'Retarget rate', unit: '%' }]} />
               <p className="vc-note">Rising retargeting = gaze repeatedly adjusting before a selection lands.</p>
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph E — Accuracy vs latency</div>
               {scatterRows.length === 0 ? <Empty what="sessions with both latency and hit rate" /> : (
                 <ScatterChart points={scatterRows.map((p) => ({ ...p, latency: p.latency, acc: p.hit * 100 }))}
-                  xKey="latency" yKey="acc" xLabel="median selection latency (s)" yLabel="hit rate %" />
+                  xKey="latency" yKey="acc" xLabel="median latency (s)" yLabel="hit rate (%)" />
               )}
             </div>
           </>
@@ -485,17 +510,25 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         )}
       </Section>
 
-      {/* ── §7 Usability evidence ────────────────────────────────────────── */}
+      {/* ── §7 Usability evidence — collapsible; honest gap, no fabricated data ── */}
       <Section title="F. Patient Experience & Usability Evidence"
-        sub="Difficulty reports stay subjective records — they are never converted into accuracy numbers.">
-        <div className="vc-thresh-state">
-          Usability events (device/patient/caregiver reports) are captured in the device-local{' '}
-          <code>&#123;patientId&#125;_usability.ndjson</code> but are NOT yet synced to Firestore, so this
-          cloud dashboard cannot display them without fabricating data. Required instrumentation:
-          sync usability events to <code>patients/&#123;id&#125;/usabilityEvents</code> in VaniCore's
-          adaptation_evidence writer. Local review meanwhile:{' '}
-          <code>scripts/</code> or the device evidence folder.
+        sub="Device-captured usability events are not yet cloud-synced — see the required instrumentation."
+        collapsible defaultOpen={false}>
+        <div className="vc-gap-note">
+          <strong>Not yet available in this cloud dashboard.</strong> Usability events
+          (device / patient / caregiver reports — tile difficulty, edge & corner
+          problems, calibration suspicion, fatigue) are captured on the device in{' '}
+          <code>&#123;patientId&#125;_usability.ndjson</code> but have no Firestore sync yet.
+          Showing them here would require fabricating data, which this dashboard does not do.
         </div>
+        <p className="vc-note" style={{ marginTop: 8 }}>
+          <strong>Required instrumentation (one change in VaniCore):</strong> in{' '}
+          <code>adaptation_evidence.py</code>, mirror <code>read_usability_events()</code>{' '}
+          records to <code>patients/&#123;id&#125;/usabilityEvents</code> alongside the other
+          evidence collections — this section then renders the event timeline
+          (category, source, tile, config at the time, resolution status) with no
+          dashboard change.
+        </p>
         <GapNote />
       </Section>
 
