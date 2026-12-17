@@ -3553,6 +3553,29 @@
   .vc-metric-grid > .vc-metric-row:nth-child(3n + 1) { border-left: 1px solid #e5e7eb; padding-left: 14px; }
   .vc-metric-grid > .vc-metric-row:nth-child(2n + 1) { border-left: none; padding-left: 0; }
 }
+
+/* ── summary cards (A headline) ─────────────────────────────────────────── */
+.vc-sum-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+.vc-sum-card { background: var(--vc-surface); border: 1px solid var(--vc-border); border-radius: var(--vc-radius); padding: 12px 16px; box-shadow: var(--vc-shadow-sm); }
+.vc-sum-card-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--vc-text-3); margin-bottom: 6px; }
+.vc-sum-big { font-size: 34px; font-weight: 700; line-height: 1; }
+.vc-sum-big[data-tone='good'] { color: var(--vc-green); }
+.vc-sum-big[data-tone='bad'] { color: var(--vc-red); }
+.vc-sum-big[data-tone='mid'] { color: #b45309; }
+.vc-sum-label { font-size: 12px; color: var(--vc-text-2); margin-top: 4px; }
+.vc-sum-sub { font-size: 11px; color: var(--vc-text-3); margin-top: 6px; }
+.vc-sum-stage { font-size: 16px; font-weight: 700; line-height: 1.25; color: var(--vc-navy); min-height: 34px; display: flex; align-items: center; }
+
+/* ── grouped metric sections inside collapsed A ─────────────────────────── */
+.vc-metric-group { margin: 10px 0 16px; }
+.vc-metric-group-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--vc-blue); font-weight: 700; border-bottom: 1px solid var(--vc-border); padding-bottom: 4px; margin-bottom: 8px; }
+
+/* ── tabs in section B ──────────────────────────────────────────────────── */
+.vc-tabs { display: flex; gap: 6px; margin: 14px 0 6px; border-bottom: 1px solid var(--vc-border); }
+.vc-tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 6px 14px; font: inherit; font-size: 13px; color: var(--vc-text-2); cursor: pointer; }
+.vc-tab:hover { color: var(--vc-text); }
+.vc-tab-active { color: var(--vc-blue); border-bottom-color: var(--vc-blue); font-weight: 600; }
+@media (max-width: 720px) { .vc-sum-cards { grid-template-columns: 1fr; } }
 .vc-section-collapsible { border: 1px solid var(--vc-border); border-radius: var(--vc-radius); padding: 10px 14px; margin: 12px 0; background: var(--vc-surface); }
 .vc-section-toggle { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; cursor: pointer; padding: 2px 0; text-align: left; font: inherit; color: inherit; }
 .vc-section-toggle h3 { font-size: 15px; }

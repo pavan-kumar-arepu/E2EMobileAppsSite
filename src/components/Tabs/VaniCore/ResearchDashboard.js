@@ -138,6 +138,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
   const [modeFilter, setModeFilter] = useState('all');       // all | pilot | free
   const [sessionFilter, setSessionFilter] = useState('all');  // 'all' | sessionId
   const [adoptedRevision, setAdoptedRevision] = useState(null);
+  const [tab, setTab] = useState('trends');   // §3: trends | accuracy | scatter
 
   useEffect(() => {
     let alive = true;
@@ -307,119 +308,163 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         <div className="vc-thresh-state">Select a participant above — the dashboard reads patients/&#123;id&#125;/sessions and the adaptation evidence collections.</div>
       )}
 
-      {/* ── §2 Executive summary — COLLAPSIBLE: headline row visible, detail on demand ── */}
+      {/* ── §2 Executive summary: THREE GROUPED CARDS + expandable full detail ── */}
+      <div className="vc-sum-cards">
+        <div className="vc-sum-card">
+          <div className="vc-sum-card-title">Communication</div>
+          <div className="vc-sum-big" data-tone={summary.latestHitRate >= 0.7 ? 'good' : summary.latestHitRate < 0.55 ? 'bad' : 'mid'}>
+            {summary.latestHitRate != null ? `${Math.round(summary.latestHitRate * 100)}%` : '—'}
+          </div>
+          <div className="vc-sum-label">hit rate (free mode)</div>
+          <div className="vc-sum-sub">
+            prompted accuracy {summary.latestPilotAccuracy != null ? `${Math.round(summary.latestPilotAccuracy * 100)}%` : '—'} (separate metric)
+          </div>
+        </div>
+        <div className="vc-sum-card">
+          <div className="vc-sum-card-title">Speed</div>
+          <div className="vc-sum-big">{summary.p50 != null ? `${summary.p50.toFixed(1)}s` : '—'}</div>
+          <div className="vc-sum-label">median selection (P50)</div>
+          <div className="vc-sum-sub">
+            P90 {summary.p90 != null ? `${summary.p90.toFixed(1)}s` : '—'} · retarget {summary.latestRetargetRate != null ? `${Math.round(summary.latestRetargetRate * 100)}%` : '—'}
+          </div>
+        </div>
+        <div className="vc-sum-card">
+          <div className="vc-sum-card-title">Adaptation</div>
+          <div className="vc-sum-stage">{summary.stage?.label ?? '—'}</div>
+          <div className="vc-sum-label">current verified stage</div>
+          <div className="vc-sum-sub">
+            {summary.currentConfig.dwell != null ? `${summary.currentConfig.dwell}s dwell` : '—'}
+            {summary.currentConfig.tiles != null ? ` · ${summary.currentConfig.tiles} tiles` : ''}
+            {summary.currentConfig.hitZone != null ? ` · ×${summary.currentConfig.hitZone} zones` : ''}
+          </div>
+        </div>
+      </div>
       <Section title="A. Executive Patient Interaction Summary"
-        sub="Latest measured values; prompted accuracy and free-mode hit rate are separate metrics."
+        sub="Full metric detail — grouped: volumes, accuracy (prompted and free-mode kept separate), speed, safety, configuration."
         collapsible defaultOpen={false}>
-        <div className="vc-metric-grid">
-        <MetricRow label="Total sessions" value={summary.totalSessions} />
-        <MetricRow label="Total successful selections (free mode)" value={summary.totalSelections} hint="confirmed dwell selections" />
-        <MetricRow label="Total recorded interactions" value={summary.totalInteractions} hint="dwell attempts" />
-        <MetricRow label="Latest hit rate (free mode)" value={summary.latestHitRate != null ? Math.round(summary.latestHitRate * 100) : null} unit="%" />
-        <MetricRow label="Latest prompted accuracy (PilotEvalMode)" value={summary.latestPilotAccuracy != null ? Math.round(summary.latestPilotAccuracy * 100) : null} unit="%" hint="known-target; NEVER comparable with hit rate" />
-        <MetricRow label="Median selection latency (P50)" value={secs(summary.p50)} />
-        <MetricRow label="P90 selection latency" value={secs(summary.p90)} />
-        <MetricRow label="P95 selection latency" value={summary.p95 == null ? 'not captured' : secs(summary.p95)} hint="device records P50/P90 only — gap documented, not invented" />
-        <MetricRow label="Retarget rate (latest)" value={summary.latestRetargetRate != null ? Math.round(summary.latestRetargetRate * 100) : null} unit="%" />
-        <MetricRow label="False activation rate"
-          value={summary.falseActivationsMeasured ? `${Math.round(summary.falseActivationRate * 100)}%` : 'not measured'}
-          hint="false selections / dwell attempts" />
-        <MetricRow label="Current verified adaptation stage" value={summary.stage?.label ?? null} hint="derived from the latest verified applied device configuration" />
-        <MetricRow label="Applied dwell configuration" value={summary.currentConfig.dwell != null ? `${summary.currentConfig.dwell} s` : null} />
-        <MetricRow label="Tile count / hit-zone" value={summary.currentConfig.tiles != null
-          ? `${summary.currentConfig.tiles} tiles${summary.currentConfig.hitZone ? `, ×${summary.currentConfig.hitZone} zones` : ''}` : null} />
-        <MetricRow label="Last device acknowledgement"
-          value={summary.lastAcknowledgement ? `rev ${summary.lastAcknowledgement.revision} · ${fmtTime(summary.lastAcknowledgement.at)}` : null} />
-        <MetricRow label="Open adaptation proposals" value={summary.openDifficulties} />
+        <div className="vc-metric-group">
+          <div className="vc-metric-group-title">Volumes (all sessions in view)</div>
+          <div className="vc-metric-grid">
+            <MetricRow label="Sessions" value={summary.totalSessions} />
+            <MetricRow label="Successful selections (free mode)" value={summary.totalSelections} hint="confirmed dwell selections" />
+            <MetricRow label="Recorded interactions" value={summary.totalInteractions} hint="dwell attempts" />
+          </div>
+        </div>
+        <div className="vc-metric-group">
+          <div className="vc-metric-group-title">Accuracy — two separate metrics, never merged</div>
+          <div className="vc-metric-grid">
+            <MetricRow label="Latest hit rate (free mode)" value={summary.latestHitRate != null ? Math.round(summary.latestHitRate * 100) : null} unit="%" />
+            <MetricRow label="Latest prompted accuracy (PilotEvalMode)" value={summary.latestPilotAccuracy != null ? Math.round(summary.latestPilotAccuracy * 100) : null} unit="%" hint="known-target" />
+          </div>
+        </div>
+        <div className="vc-metric-group">
+          <div className="vc-metric-group-title">Speed</div>
+          <div className="vc-metric-grid">
+            <MetricRow label="Median latency (P50)" value={secs(summary.p50)} />
+            <MetricRow label="P90 latency" value={secs(summary.p90)} />
+            <MetricRow label="P95 latency" value={summary.p95 == null ? 'not captured' : secs(summary.p95)} hint="device records P50/P90 only" />
+            <MetricRow label="Retarget rate (latest)" value={summary.latestRetargetRate != null ? Math.round(summary.latestRetargetRate * 100) : null} unit="%" />
+          </div>
+        </div>
+        <div className="vc-metric-group">
+          <div className="vc-metric-group-title">Safety</div>
+          <div className="vc-metric-grid">
+            <MetricRow label="False activation rate"
+              value={summary.falseActivationsMeasured ? `${Math.round(summary.falseActivationRate * 100)}%` : 'not measured'}
+              hint="false selections / dwell attempts" />
+          </div>
+        </div>
+        <div className="vc-metric-group">
+          <div className="vc-metric-group-title">Configuration (latest verified applied)</div>
+          <div className="vc-metric-grid">
+            <MetricRow label="Applied dwell" value={summary.currentConfig.dwell != null ? `${summary.currentConfig.dwell} s` : null} />
+            <MetricRow label="Tiles / hit-zone" value={summary.currentConfig.tiles != null
+              ? `${summary.currentConfig.tiles} tiles${summary.currentConfig.hitZone ? `, ×${summary.currentConfig.hitZone}` : ''}` : null} />
+            <MetricRow label="Last device acknowledgement"
+              value={summary.lastAcknowledgement ? `rev ${summary.lastAcknowledgement.revision} · ${fmtTime(summary.lastAcknowledgement.at)}` : null} />
+            <MetricRow label="Open proposals" value={summary.openDifficulties} />
+          </div>
         </div>
       </Section>
 
-      {/* ── §3 Patient Interaction Performance ───────────────────────────── */}
-      <Section title="B. Patient Interaction Performance" sub="Chronological, per session. Start with Graph A0 — the at-a-glance verdict. Tooltips on every chart carry session id, revision, dwell and attempts.">
+      {/* ── §3 Patient Interaction Performance — TABS: one chart on screen at a time ── */}
+      <Section title="B. Patient Interaction Performance" sub="Chronological, per session. Hover any chart for the per-session detail (id, revision, dwell, attempts).">
         {free.length < 2 ? <Empty what="measured sessions (need ≥ 2 for a trend)" /> : (
           <>
+            {/* Always-visible: the at-a-glance verdict */}
             <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph A0 — Session verdict: is the patient doing well or struggling?</div>
-              <p className="vc-note">
-                One bar per session: of every dwell attempt the patient made, how many landed (green),
-                needed re-aiming (amber), mis-fired (red) or were lost. The strip under each bar is the
-                verdict: green = doing well (hit ≥ 70%), amber = mixed (55–70%), red = struggling (&lt; 55%),
-                grey = too few attempts to judge. Hover a bar for the full breakdown.
-              </p>
+              <div className="vc-chart-title">Session verdict — is the patient doing well or struggling?</div>
               <Guide direction="band" ideal="green strips with a shrinking amber band across sessions"
                 read="a session is judged only from ≥ 8 attempts — grey strips are inconclusive, not good" />
               <VerdictChart rows={verdicts} />
             </div>
-            <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph A — Selection latency trend</div>
-              <Guide direction="down" ideal="flat and near the dwell floor — median ≈ dwell time with little P50→P90 gap"
-                read="a widening P50→P90 gap means some selections take far longer — inconsistency, not slowness overall" />
-              <MultiLineChart
-                data={free.map((f, i) => ({
-                  day: f.day, p50: f.medianTts, p90: f.p90Tts,
-                  // §9 gap: P95 not recorded — series omitted rather than invented
-                  tooltip: `${f.sessionId?.slice(-13)} · rev ${f.revision ?? '?'} · dwell ${f.dwell ?? '?'} s · ${f.attempts ?? '?'} attempts`,
-                  labelKeyAlt: i,
-                }))}
-                labelKey="day" tip="tooltip" xLabel="session date"
-                series={[
-                  { key: 'p50', colour: '#1f5fa8', label: 'P50 (median)', unit: 's' },
-                  { key: 'p90', colour: '#f59e0b', label: 'P90', unit: 's' },
-                ]} />
-              <p className="vc-note">P95 omitted: the device records P50/P90 per session only (see data gaps).</p>
+            <div className="vc-tabs">
+              {[['trends', 'Trends'], ['accuracy', 'Accuracy'], ['scatter', 'Speed vs accuracy']].map(([id, label]) => (
+                <button key={id} type="button"
+                  className={`vc-tab${tab === id ? ' vc-tab-active' : ''}`}
+                  onClick={() => setTab(id)}>{label}</button>
+              ))}
             </div>
-            <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph B — Hit rate trend (free mode)</div>
-              <Guide direction="up" ideal="≥ 70% sustained; the device's own step-up gate is 70% for 2 consecutive sessions"
-                read="a fall below 55% for 2 sessions is what triggers an adaptation proposal — check §D for the response" />
-              <MultiLineChart
-                data={free.map((f) => ({
-                  day: f.day, hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
-                  tooltip: `${f.attempts ?? '?'} attempts`,
-                }))}
-                labelKey="day" tip="tooltip" xLabel="session date"
-                series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate', unit: '%' }]} />
-              <p className="vc-note">Free-mode selection success. The measured attempt count rides each tooltip; percentages with tiny attempt counts are noisy.</p>
-            </div>
-            <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph C — Prompted accuracy trend (PilotEvalMode)</div>
-              {pilots.length < 2 ? <Empty what="prompted sessions (need ≥ 2)" /> : (
-                <>
-                  <Guide direction="up" ideal="as close to 100% as prompted trials allow — this is the calibration-health signal"
-                    read="prompted accuracy falling while free-mode holds usually means calibration drift, not communication decline" />
+            {tab === 'trends' && (
+              <>
+                <div className="vc-chart-block">
+                  <div className="vc-chart-title">Hit rate trend (free mode)</div>
+                  <Guide direction="up" ideal="≥ 70% sustained; below 55% for 2 sessions triggers an adaptation proposal"
+                    read="falling line = selection getting harder — check §D for the system's response" />
                   <MultiLineChart
-                    data={pilots.map((p) => ({
-                      day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
-                      tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
+                    data={free.map((f) => ({
+                      day: f.day, hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
+                      tooltip: `${f.attempts ?? '?'} attempts`,
                     }))}
                     labelKey="day" tip="tooltip" xLabel="session date"
-                    series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
-                </>
-              )}
-              <p className="vc-note">Known-target prompted evaluation — separate metric class, never merged with free-mode hit rate.</p>
-            </div>
-            <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph D — Retargeting trend</div>
-              <Guide direction="down" ideal="low and flat — a few re-aims per selection is normal; sustained > 50% means tiles or zones don't fit the gaze"
-                read="compare against Graph A0's amber band: retargeting is the effort behind each landing" />
-              <MultiLineChart
-                data={free.map((f) => ({
-                  day: f.day, rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
-                  tooltip: `${f.attempts ?? '?'} attempts`,
-                }))}
-                labelKey="day" tip="tooltip" xLabel="session date"
-                series={[{ key: 'rt', colour: '#b04a3a', label: 'Retarget rate', unit: '%' }]} />
-              <p className="vc-note">Rising retargeting = gaze repeatedly adjusting before a selection lands.</p>
-            </div>
-            <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph E — Accuracy vs latency</div>
-              <Guide direction="band" ideal="top-left cluster: fast AND accurate. Bottom-right = slow and missing — adapt"
-                read="points are sessions; a drift to the right over time = selections getting slower. Correlation ≠ causation" />
-              {scatterRows.length === 0 ? <Empty what="sessions with both latency and hit rate" /> : (
-                <ScatterChart points={scatterRows.map((p) => ({ ...p, latency: p.latency, acc: p.hit * 100 }))}
-                  xKey="latency" yKey="acc" xLabel="median latency (s)" yLabel="hit rate (%)" />
-              )}
-            </div>
+                    series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate', unit: '%' }]} />
+                </div>
+                <div className="vc-chart-block">
+                  <div className="vc-chart-title">Retargeting trend</div>
+                  <Guide direction="down" ideal="low and flat; sustained > 50% means tiles or zones don't fit the gaze"
+                    read="amber bars in the verdict chart are this metric's effort behind each landing" />
+                  <MultiLineChart
+                    data={free.map((f) => ({
+                      day: f.day, rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
+                      tooltip: `${f.attempts ?? '?'} attempts`,
+                    }))}
+                    labelKey="day" tip="tooltip" xLabel="session date"
+                    series={[{ key: 'rt', colour: '#b04a3a', label: 'Retarget rate', unit: '%' }]} />
+                </div>
+              </>
+            )}
+            {tab === 'accuracy' && (
+              <>
+                <div className="vc-chart-block">
+                  <div className="vc-chart-title">Prompted accuracy (PilotEvalMode)</div>
+                  {pilots.length < 2 ? <Empty what="prompted sessions (need ≥ 2)" /> : (
+                    <>
+                      <Guide direction="up" ideal="as close to 100% as trials allow — the calibration-health signal"
+                        read="falling prompted accuracy with stable free-mode = calibration drift, not decline" />
+                      <MultiLineChart
+                        data={pilots.map((p) => ({
+                          day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
+                          tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
+                        }))}
+                        labelKey="day" tip="tooltip" xLabel="session date"
+                        series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
+                    </>
+                  )}
+                  <p className="vc-note">Separate metric class from free-mode hit rate — never merged.</p>
+                </div>
+              </>
+            )}
+            {tab === 'scatter' && (
+              <div className="vc-chart-block">
+                <div className="vc-chart-title">Speed vs accuracy</div>
+                <Guide direction="band" ideal="top-left cluster: fast AND accurate. Bottom-right = slow and missing — adapt"
+                  read="drift right over time = selections getting slower. Correlation ≠ causation" />
+                {scatterRows.length === 0 ? <Empty what="sessions with both latency and hit rate" /> : (
+                  <ScatterChart points={scatterRows.map((p) => ({ ...p, latency: p.latency, acc: p.hit * 100 }))}
+                    xKey="latency" yKey="acc" xLabel="median latency (s)" yLabel="hit rate (%)" />
+                )}
+              </div>
+            )}
           </>
         )}
       </Section>
