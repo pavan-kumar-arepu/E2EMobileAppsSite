@@ -244,13 +244,17 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
     lifecycle: filteredLifecycle, adoptions: filteredAdoptions,
   });
   const tlRows = proposalLifecycleView(filteredProposals, filteredLifecycle)
+    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
     .map((v) => ({
       ...v,
       events: [
         ...v.evidence.evaluations?.length
-          ? [{ state: 'EVALUATED', label: 'evaluated', at: v.evidence?.sessions?.[0] ? null : null }] : [],
+          ? [{ state: 'EVALUATED', label: 'evaluated', at: null }] : [],
         { state: 'PROPOSED', label: 'proposed', at: v.createdAt },
-        ...v.transitions.map((t) => ({ state: t.to, label: t.to.toLowerCase(), at: t.at })),
+        ...(v.approvedAt ? [{ state: 'APPROVED', label: 'approved', at: v.approvedAt }] : []),
+        ...v.transitions
+          .filter((t) => t.to !== 'APPROVED' && t.to !== 'REJECTED')
+          .map((t) => ({ state: t.to, label: t.to.toLowerCase().replace(/_/g, ' '), at: t.at })),
       ].filter((e, i, arr) => e.state && arr.findIndex((x) => x.state === e.state) === i),
       terminalState: v.status === 'rejected' && v.terminalState !== 'REJECTED' ? 'REJECTED' : v.terminalState,
     }));

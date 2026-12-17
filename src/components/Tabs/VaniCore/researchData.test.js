@@ -129,8 +129,15 @@ describe('proposalLifecycleView + funnel — approval ≠ acknowledgement', () =
   it('rolls up transitions and terminal state per proposal', () => {
     const rows = proposalLifecycleView(proposals, lifecycle);
     expect(rows[0].terminalState).toBe('APPLIED');
-    expect(rows[1].terminalState).toBe('EVALUATED');
+    // prop-2 has status 'proposed' and no evaluations — it never reached EVALUATED
+    expect(rows[1].terminalState).toBe('PROPOSED');
     expect(rows[0].change).toEqual({ hit_zone_factor: 1.2 });
+  });
+  it('surfaces caregiver approval from the proposal record even without lifecycle docs', () => {
+    const rows = proposalLifecycleView(proposals, []);
+    expect(rows[0].terminalState).toBe('APPROVED');
+    expect(rows[0].approvedAt).toBeNull(); // no decided_at field on fixture
+    expect(rows[0].direction).toBe('easier (wider zones / longer dwell)');
   });
   it('funnel keeps failed adoptions out of acknowledged', () => {
     const f = adaptationFunnel({ evaluations: [sess()], proposals, lifecycle, adoptions });

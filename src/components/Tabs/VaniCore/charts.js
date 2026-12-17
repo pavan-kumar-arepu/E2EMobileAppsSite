@@ -537,14 +537,23 @@ const TL_COLOURS = {
   APPROVED: '#00c9a7', REJECTED: '#ef4444', RECEIVED_BY_DEVICE: '#2575fc',
   APPLIED: '#10b981', ACKNOWLEDGED: '#10b981', APPLY_FAILED: '#ef4444',
 };
-export function AdaptationTimeline({ rows }) {
+export function AdaptationTimeline({ rows, newestFirst = true }) {
   if (!rows || !rows.length) return null;
+  const ordered = newestFirst ? [...rows].reverse() : rows;
   return (
     <div className="vc-ad-timeline">
-      {rows.map((r) => (
+      {ordered.map((r) => (
         <div key={r.proposalId} className="vc-ad-row">
           <div className="vc-ad-head">
             <code>{r.proposalId || 'unlinked adoption'}</code>
+            {r.direction && (
+              <span
+                className="vc-badge"
+                style={{ background: r.direction.includes('step-down') ? '#3b82f6' : '#16a34a', color: '#fff' }}
+              >
+                {r.direction}
+              </span>
+            )}
             <span className="vc-badge" style={{ background: TL_COLOURS[r.terminalState] || '#8a90b8', color: '#fff' }}>
               {r.terminalState}
             </span>

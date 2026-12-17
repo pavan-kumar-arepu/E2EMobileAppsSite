@@ -361,23 +361,52 @@ export function perTileAccuracy(sessions) {
 
 // ── §5 adaptation lifecycle ──────────────────────────────────────────────────
 
-/** Lifecycle roll-up per proposal: APPROVED ≠ APPLIED — both are shown. */
+/** decided_at/decidedAt may be an ISO string or epoch seconds — normalise to ISO. */
+const parseDecisionAt = (p) => {
+  const raw = p.decided_at || p.decidedAt || p.decided_at_local;
+  if (!raw) return null;
+  const d = typeof raw === 'number' ? new Date(raw * 1000) : new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+/**
+ * Lifecycle roll-up per proposal: APPROVED ≠ APPLIED — both are shown.
+ * The proposal's own `status` is authoritative for the caregiver decision:
+ * lifecycle transition docs may be sparse, but an approval recorded on the
+ * proposal itself must still surface as APPROVED in the timeline.
+ */
 export function proposalLifecycleView(proposals, lifecycle) {
   const byId = new Map();
   for (const t of lifecycle || []) {
     if (!byId.has(t.proposalId)) byId.set(t.proposalId, []);
     byId.get(t.proposalId).push(t);
   }
-  return (proposals || []).map((p) => ({
-    proposalId: p.proposalId,
-    kind: p.proposal?.kind,
-    createdAt: p.created_at ? new Date(p.created_at * 1000).toISOString() : null,
-    change: p.proposal?.change || {},
-    status: p.status || null,
-    evidence: { sessions: p.basedOnSessions, evaluations: p.evaluationIds },
-    transitions: byId.get(p.proposalId) || [],
-    terminalState: (byId.get(p.proposalId) || []).slice(-1)[0]?.to || 'EVALUATED',
-  }));
+  const directionOf = (kind, change) => {
+    const d = change?.dwell_seconds;
+    if (d != null) return d > 0 ? 'easier (dwell up)' : 'step-down (dwell down)';
+    if (kind?.includes('shrink')) return 'step-down (full board restored)';
+    if (kind?.includes('expand') || kind?.includes('relax') || kind?.includes('ease')) return 'easier (wider zones / longer dwell)';
+    if (kind?.includes('improve') || kind?.includes('bidirectional')) return 'improvement';
+    return null;
+  };
+  return (proposals || []).map((p) => {
+    const transitions = byId.get(p.proposalId) || [];
+    const last = transitions.slice(-1)[0];
+    return {
+      proposalId: p.proposalId,
+      kind: p.proposal?.kind,
+      direction: directionOf(p.proposal?.kind, p.proposal?.change),
+      createdAt: p.created_at ? new Date(p.created_at * 1000).toISOString() : null,
+      change: p.proposal?.change || {},
+      status: p.status || null,
+      evidence: { sessions: p.basedOnSessions, evaluations: p.evaluationIds },
+      transitions,
+      // caregiver decision from the proposal record itself, not only lifecycle
+      approvedAt: parseDecisionAt(p),
+      terminalState: last?.to
+        || (p.status === 'approved' ? 'APPROVED' : p.status === 'rejected' ? 'REJECTED' : 'PROPOSED'),
+    };
+  });
 }
 
 /**
