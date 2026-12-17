@@ -45,6 +45,24 @@ const Empty = ({ what }) => (
   <div className="vc-thresh-state">No synced {what} yet — records appear automatically once VaniCore syncs.</div>
 );
 
+/**
+ * Per-chart interpretation guide (the "more is good/bad" statement):
+ * direction — UP is good or BAD; ideal — the target band; read — what the
+ * judge should look at first. Rendered as a consistent annotation strip.
+ */
+const Guide = ({ direction, ideal, read }) => (
+  <div className="vc-guide">
+    <span className="vc-guide-tag" data-dir={direction}>
+      {direction === 'up' ? '↑ higher = better'
+        : direction === 'down' ? '↓ lower = better'
+        : direction === 'band' ? '◆ watch the band'
+        : 'ℹ context, not good/bad'}
+    </span>
+    {ideal && <span className="vc-guide-ideal"><strong>Ideal:</strong> {ideal}</span>}
+    {read && <span className="vc-guide-read"><strong>Read it:</strong> {read}</span>}
+  </div>
+);
+
 const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
 const secs = (v) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(2)} s`);
 const fmtTime = (iso) => {
@@ -328,10 +346,14 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                 verdict: green = doing well (hit ≥ 70%), amber = mixed (55–70%), red = struggling (&lt; 55%),
                 grey = too few attempts to judge. Hover a bar for the full breakdown.
               </p>
+              <Guide direction="band" ideal="green strips with a shrinking amber band across sessions"
+                read="a session is judged only from ≥ 8 attempts — grey strips are inconclusive, not good" />
               <VerdictChart rows={verdicts} />
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph A — Selection latency trend</div>
+              <Guide direction="down" ideal="flat and near the dwell floor — median ≈ dwell time with little P50→P90 gap"
+                read="a widening P50→P90 gap means some selections take far longer — inconsistency, not slowness overall" />
               <MultiLineChart
                 data={free.map((f, i) => ({
                   day: f.day, p50: f.medianTts, p90: f.p90Tts,
@@ -348,6 +370,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph B — Hit rate trend (free mode)</div>
+              <Guide direction="up" ideal="≥ 70% sustained; the device's own step-up gate is 70% for 2 consecutive sessions"
+                read="a fall below 55% for 2 sessions is what triggers an adaptation proposal — check §D for the response" />
               <MultiLineChart
                 data={free.map((f) => ({
                   day: f.day, hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
@@ -360,18 +384,24 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph C — Prompted accuracy trend (PilotEvalMode)</div>
               {pilots.length < 2 ? <Empty what="prompted sessions (need ≥ 2)" /> : (
-                <MultiLineChart
-                  data={pilots.map((p) => ({
-                    day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
-                    tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
-                  }))}
-                  labelKey="day" tip="tooltip" xLabel="session date"
-                  series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
+                <>
+                  <Guide direction="up" ideal="as close to 100% as prompted trials allow — this is the calibration-health signal"
+                    read="prompted accuracy falling while free-mode holds usually means calibration drift, not communication decline" />
+                  <MultiLineChart
+                    data={pilots.map((p) => ({
+                      day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
+                      tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
+                    }))}
+                    labelKey="day" tip="tooltip" xLabel="session date"
+                    series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
+                </>
               )}
               <p className="vc-note">Known-target prompted evaluation — separate metric class, never merged with free-mode hit rate.</p>
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph D — Retargeting trend</div>
+              <Guide direction="down" ideal="low and flat — a few re-aims per selection is normal; sustained > 50% means tiles or zones don't fit the gaze"
+                read="compare against Graph A0's amber band: retargeting is the effort behind each landing" />
               <MultiLineChart
                 data={free.map((f) => ({
                   day: f.day, rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
@@ -383,6 +413,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph E — Accuracy vs latency</div>
+              <Guide direction="band" ideal="top-left cluster: fast AND accurate. Bottom-right = slow and missing — adapt"
+                read="points are sessions; a drift to the right over time = selections getting slower. Correlation ≠ causation" />
               {scatterRows.length === 0 ? <Empty what="sessions with both latency and hit rate" /> : (
                 <ScatterChart points={scatterRows.map((p) => ({ ...p, latency: p.latency, acc: p.hit * 100 }))}
                   xKey="latency" yKey="acc" xLabel="median latency (s)" yLabel="hit rate (%)" />
@@ -400,6 +432,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
           <>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph A — Most selected options</div>
+              <Guide direction="context" ideal="no ideal — a healthy vocabulary shows the patient's real priorities, however distributed"
+                read="a sudden spike in Pain/Help may flag discomfort or a usability problem — cross-check §F when it syncs" />
               <UsageBars rows={usage} onSelect={(r) => {
                 const rows = filteredEvents.filter((e) => e.tileId === r.tile && e.outcome === 'selected');
                 // eslint-disable-next-line no-alert
@@ -410,18 +444,26 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph B — Selection distribution (configured tile categories)</div>
+              <Guide direction="context" ideal="no ideal — diversity is informative, not good or bad"
+                read="one category crowding out everything else suggests either strong need or a board that's hard to aim elsewhere" />
               <DonutChart rows={categories} />
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph C — Communication activity over time</div>
+              <Guide direction="up" ideal="steady or growing totals = engagement; track WHICH tile grows, not just how much"
+                read="a new tile appearing repeatedly is a communication-pattern change worth noting" />
               <StackedDailyChart rows={daily} />
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph D — Time-of-day usage</div>
+              <Guide direction="context" ideal="no ideal — sessions cluster around care routines; empty hours are expected"
+                read="compare peaks against the care schedule before reading anything into quiet hours (times are UTC)" />
               <TimeOfDayChart buckets={tod} />
             </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph E — Selection difficulty by tile (attempts vs confirmed)</div>
+              <Guide direction="up" ideal="≥ 70% on EVERY frequently-used tile; the worst tile is the real ceiling"
+                read="judge the board by its weakest well-used tile, not the average — that's where adaptation should aim" />
               {tileAcc.length === 0 ? <Empty what="per-tile session data" /> : (
                 <table className="vc-sh-table">
                   <thead><tr><th>Tile</th><th>Attempts</th><th>Confirmed</th><th>Short misses</th><th>Per-tile hit rate</th></tr></thead>
@@ -446,6 +488,9 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         sub="Approval ≠ acknowledgement ≠ applied. Each stage is shown from its own record.">
         <div className="vc-chart-block">
           <div className="vc-chart-title">Graph A — Adaptation event timeline</div>
+          <Guide direction="context"
+            ideal="a complete chain per proposal: proposed → approved → applied within a day; rows stopping at 'proposed' are waiting on a decision"
+            read="an 'applied' marker is the only proof the device changed; approval alone changed nothing yet" />
           {(tlRows.length === 0 && unlinked.length === 0) ? <Empty what="adaptation lifecycle records" /> : (
             <AdaptationTimeline rows={[
               ...tlRows,
@@ -463,11 +508,16 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         </div>
         <div className="vc-chart-block">
           <div className="vc-chart-title">Graph B — Proposal-to-adoption funnel</div>
+          <Guide direction="band" ideal="minimal drop-off between approved → acknowledged → applied; big drops localize where adaptations stall"
+            read="the weakest conversion is the process bottleneck — a proposal stuck at 'approved' is a device-side problem" />
           <FunnelChart stages={fun.stages} />
           {fun.rejected > 0 && <p className="vc-note">{fun.rejected} proposal(s) rejected by the caregiver.</p>}
         </div>
         <div className="vc-chart-block">
           <div className="vc-chart-title">Graph C — Adaptation stage journey</div>
+          <Guide direction="context" ideal="moves DOWN a stage when struggling and BACK UP when recovering — both directions are healthy"
+            read="each row is a VERIFIED device change; long stretches without movement mean the current stage is serving the patient"
+          />
           {journey.length === 0 ? <Empty what="verified configuration changes" /> : (
             <table className="vc-sh-table">
               <thead><tr><th>From</th><th>To</th><th>At (revision)</th><th>Config after</th><th>Proposal</th></tr></thead>
@@ -497,7 +547,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
           </select>
         </div>
         {!ba || ba.nPre === 0 || ba.nPost === 0 ? (
-          <Empty what="sessions on both sides of the adoption" />
+          <Guide direction="up" ideal="hit rate and prompted accuracy rise, latency and retarget fall after the change"
+            read="only comparable windows count — a 'change' under ±5 pp is noise, not adaptation effect" />
         ) : (
           <>
             <table className="vc-sh-table">

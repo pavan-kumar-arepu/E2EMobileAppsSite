@@ -3559,6 +3559,18 @@
 .vc-section-caret { color: var(--vc-blue); font-size: 13px; transition: transform .15s ease; display: inline-block; }
 .vc-chart-wrap { position: relative; }
 .vc-chart-wrap svg { cursor: crosshair; }
+.vc-guide {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  background: #f8f9fe; border: 1px solid var(--vc-border); border-left: 3px solid var(--vc-blue);
+  border-radius: 6px; padding: 6px 10px; margin: 4px 0 10px; font-size: 11.5px; color: var(--vc-text-2);
+}
+.vc-guide-tag { font-weight: 700; font-size: 11px; white-space: nowrap; padding: 1px 7px; border-radius: 10px; }
+.vc-guide-tag[data-dir='up'] { color: #065f46; background: #d1fae5; }
+.vc-guide-tag[data-dir='down'] { color: #92400e; background: #fef3c7; }
+.vc-guide-tag[data-dir='band'] { color: #1e40af; background: #dbeafe; }
+.vc-guide-tag[data-dir='context'] { color: #4a5280; background: #e5e7f5; }
+.vc-guide-ideal, .vc-guide-read { min-width: 200px; flex: 1; }
+.vc-guide-ideal strong, .vc-guide-read strong { color: var(--vc-text); }
 @media (max-width: 720px) {
   .vc-research-header select { max-width: 46%; }
   .vc-funnel-bar span { font-size: 10px; }
