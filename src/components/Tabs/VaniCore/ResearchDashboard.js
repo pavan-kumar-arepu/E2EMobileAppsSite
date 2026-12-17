@@ -126,7 +126,17 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
     (async () => {
       try {
         const snap = await getDocs(collection(db, 'patients'));
-        if (alive) setKnownPatients(snap.docs.map((d) => d.id));
+        if (alive) {
+          // Newest first: PAT ids embed their creation timestamp, so a
+          // descending id sort puts the latest patient at the top of the
+          // dropdown (no scrolling to the bottom). Ids without the PAT-
+          // prefix keep their document order at the end.
+          const ids = snap.docs.map((d) => d.id);
+          const pat = ids.filter((id) => id.startsWith('PAT-'))
+            .sort((a, b) => b.localeCompare(a));
+          const rest = ids.filter((id) => !id.startsWith('PAT-'));
+          setKnownPatients([...pat, ...rest]);
+        }
       } catch { /* not fatal — manual entry still works */ }
     })();
     return () => { alive = false; };
