@@ -4,6 +4,13 @@
 // real <title>/<desc> for accessibility and shows an empty state, not zero.
 import React from 'react';
 
+const VERDICT_META = {
+  WELL: { colour: '#10b981', label: 'Doing well (hit ≥ 70%)' },
+  MIXED: { colour: '#f59e0b', label: 'Mixed (55–70%)' },
+  STRUGGLING: { colour: '#ef4444', label: 'Struggling (< 55%)' },
+  INSUFFICIENT: { colour: '#9ca3af', label: 'Too few attempts to judge' },
+};
+
 const W = 560, H = 200, PAD = 34;
 
 /** Axis frame: gridlines + y labels + x labels. Shared by cartesian charts. */
@@ -409,6 +416,89 @@ export function TimeOfDayChart({ buckets }) {
         )}
         <text x={W / 2} y={H - 2} fontSize="9" fill="#8a90b8" textAnchor="middle">hour of day (UTC)</text>
       </svg>
+    </div>
+  );
+}
+
+/**
+ * Session verdict chart — one 100% stacked bar per session showing what
+ * happened to every dwell attempt (confirmed / retargeted / false / dropped /
+ * other), coloured bands + a verdict strip underneath. Reads top-to-bottom as:
+ * "of everything the patient tried, how much worked?"
+ */
+export function VerdictChart({ rows }) {
+  const [hover, setHover] = React.useState(null);
+  const real = (rows || []).filter((r) => r.attempts > 0);
+  if (!real.length) return null;
+  const barW = Math.min(46, (W - PAD * 1.5) / real.length - 6);
+  const plotH = H - PAD * 2 - 14;               // leave room for the verdict strip
+  const yFor = (frac) => H - PAD - 14 - frac * plotH;
+  const segments = (r) => [
+    { key: 'confirmed', frac: r.confirmed / r.attempts, colour: '#10b981', label: 'confirmed selections' },
+    { key: 'retargeted', frac: r.retargeted / r.attempts, colour: '#f59e0b', label: 'retargeted (gaze re-adjusted)' },
+    { key: 'false', frac: r.falseSel / r.attempts, colour: '#ef4444', label: 'false activations' },
+    { key: 'dropped', frac: r.dropped / r.attempts, colour: '#a78bfa', label: 'dropped dwells' },
+    { key: 'rest', frac: r.rest / r.attempts, colour: '#cbd5e1', label: 'abandoned / other' },
+  ];
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 680 }} role="img"
+        onMouseLeave={() => setHover(null)}>
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+          <g key={f}>
+            <line x1={PAD} x2={W - PAD / 2} y1={yFor(f)} y2={yFor(f)} stroke="#e3e6f2" strokeDasharray="3 3" />
+            <text x={PAD - 5} y={yFor(f) + 3} fontSize="9" fill="#8a90b8" textAnchor="end">{f * 100}%</text>
+          </g>
+        ))}
+        <line x1={PAD} x2={W - PAD / 2} y1={H - PAD - 14} y2={H - PAD - 14} stroke="#8a90b8" />
+        <line x1={PAD} x2={PAD} y1={PAD / 2} y2={H - PAD - 14} stroke="#8a90b8" />
+        {real.map((r, i) => {
+          const x = PAD + ((W - PAD * 1.5) / real.length) * i + ((W - PAD * 1.5) / real.length - barW) / 2;
+          let y = yFor(0);
+          const segs = segments(r).filter((sg) => sg.frac > 0);
+          return (
+            <g key={r.sessionId}
+              onMouseEnter={() => setHover(i)}>
+              {segs.map((sg) => {
+                const h = sg.frac * plotH;
+                y -= h;
+                return (
+                  <rect key={sg.key} x={x} y={y} width={barW} height={h} fill={sg.colour}
+                    opacity={hover != null && hover !== i ? 0.45 : 1}>
+                    <title>{r.day} · {r.sessionId?.slice(-13)}\n{r.attempts} attempts\n{segs.map((s2) => `${s2.label}: ${Math.round(s2.frac * 100)}%`).join('\n')}</title>
+                  </rect>
+                );
+              })}
+              {/* verdict strip under the bar */}
+              <rect x={x} y={H - PAD - 8} width={barW} height={5} rx="2"
+                fill={hover != null && hover !== i ? '#d1d5db' : VERDICT_META[r.verdict].colour}>
+                <title>verdict: {VERDICT_META[r.verdict].label}{r.hitRate != null ? ` (hit ${r.hitRate}%)` : ''}</title>
+              </rect>
+              <text x={x + barW / 2} y={H - PAD + 13} fontSize="9" fill="#555" textAnchor="middle">
+                {r.day.slice(5)}
+              </text>
+            </g>
+          );
+        })}
+        {hover != null && (
+          <text x={Math.min(PAD + hover * ((W - PAD * 1.5) / real.length) + 4, W - 170)}
+            y={PAD / 2 + 10} fontSize="9.5" fill="#1e2340" style={{ fontWeight: 600 }}>
+            {real[hover].day} · {real[hover].attempts} attempts · hit {real[hover].hitRate ?? '—'}% · {VERDICT_META[real[hover].verdict].label}
+          </text>
+        )}
+        <text x={4} y={PAD - 14} fontSize="9" fill="#4a5280">▲ share of dwell attempts</text>
+      </svg>
+      <div className="vc-chart-legend">
+        <span><i style={{ background: '#10b981' }} /> confirmed</span>
+        <span><i style={{ background: '#f59e0b' }} /> retargeted</span>
+        <span><i style={{ background: '#ef4444' }} /> false</span>
+        <span><i style={{ background: '#a78bfa' }} /> dropped</span>
+        <span><i style={{ background: '#cbd5e1' }} /> other</span>
+        <span style={{ marginLeft: 10 }}>strip = verdict:</span>
+        {Object.entries(VERDICT_META).map(([k, m]) => (
+          <span key={k}><i style={{ background: m.colour }} /> {m.label}</span>
+        ))}
+      </div>
     </div>
   );
 }

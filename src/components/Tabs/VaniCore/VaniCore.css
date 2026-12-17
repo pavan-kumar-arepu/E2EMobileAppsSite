@@ -3546,7 +3546,13 @@
 .vc-gap-note { font-size: 12px; color: #92400e; background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
 .vc-gap-note ul { margin: 6px 0 0 18px; }
 .vc-session-detail pre { max-height: 260px; overflow: auto; font-size: 11px; background: #f8fafc; border-radius: 6px; padding: 8px; }
-.vc-metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 18px; }
+.vc-metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 0; }
+.vc-metric-grid > .vc-metric-row { border-left: 1px solid #e5e7eb; padding-left: 14px; padding-right: 14px; }
+.vc-metric-grid > .vc-metric-row:nth-child(3n + 1) { border-left: none; padding-left: 0; }
+@media (max-width: 900px) {
+  .vc-metric-grid > .vc-metric-row:nth-child(3n + 1) { border-left: 1px solid #e5e7eb; padding-left: 14px; }
+  .vc-metric-grid > .vc-metric-row:nth-child(2n + 1) { border-left: none; padding-left: 0; }
+}
 .vc-section-collapsible { border: 1px solid var(--vc-border); border-radius: var(--vc-radius); padding: 10px 14px; margin: 12px 0; background: var(--vc-surface); }
 .vc-section-toggle { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; cursor: pointer; padding: 2px 0; text-align: left; font: inherit; color: inherit; }
 .vc-section-toggle h3 { font-size: 15px; }

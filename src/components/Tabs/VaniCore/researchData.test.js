@@ -6,7 +6,7 @@ import {
   inDateRange, latencySummary, executiveSummary, deriveStage, stageJourney,
   selectionUsage, categoryDistribution, dailySelectionsByTile, timeOfDayUsage,
   proposalLifecycleView, adaptationFunnel, beforeAfter, provenanceLabel,
-  perTileAccuracy, KNOWN_GAPS,
+  perTileAccuracy, KNOWN_GAPS, sessionVerdicts,
 } from './researchData';
 
 const T = '2026-12-16T16:00:00.000Z';
@@ -171,6 +171,32 @@ describe('beforeAfter — comparable windows, equal metrics only', () => {
     const ba = beforeAfter(sessions, 9, '2027-01-01T00:00:00Z');
     expect(ba.nPost).toBe(0);
     expect(ba.interpretation).toBe('INSUFFICIENT_EVIDENCE');
+  });
+});
+
+describe('sessionVerdicts — one glance: well / mixed / struggling / insufficient', () => {
+  const mk = (raw, hit, attempts) => sess({
+    raw: { ...raw }, calculated: { hitRate: hit },
+    config: { dwell_seconds: 4.0, tile_count: 12, hit_zone_factor: 1.0 },
+  });
+  it('classifies verdicts from recorded counters with an attempts floor', () => {
+    const rows = sessionVerdicts([
+      mk({ dwellAttempts: 20, confirmed: 16, retargetedAttempts: 3, falseSelections: 0, droppedDwells: 1 }, 0.8),
+      mk({ dwellAttempts: 15, confirmed: 7, retargetedAttempts: 7, falseSelections: 1, droppedDwells: 0 }, 0.47),
+      mk({ dwellAttempts: 4, confirmed: 4, retargetedAttempts: 0, falseSelections: 0, droppedDwells: 0 }, 1.0),
+    ]);
+    expect(rows[0].verdict).toBe('WELL');
+    expect(rows[1].verdict).toBe('STRUGGLING');
+    expect(rows[2].verdict).toBe('INSUFFICIENT');   // 4 attempts < the 8-attempt floor
+    // composition fractions sum to 1 for every session
+    for (const r of rows) {
+      const sum = r.confirmed + r.retargeted + r.falseSel + r.dropped + r.rest;
+      expect(sum).toBe(r.attempts);
+    }
+  });
+  it('maps the mid band to MIXED', () => {
+    const rows = sessionVerdicts([mk({ dwellAttempts: 10, confirmed: 6, retargetedAttempts: 4 }, 0.6)]);
+    expect(rows[0].verdict).toBe('MIXED');
   });
 });
 

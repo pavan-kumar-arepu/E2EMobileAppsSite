@@ -448,6 +448,61 @@ export function beforeAfter(sessions, adoptedRevision, adoptionAt, windowSession
   };
 }
 
+// ── §3 combined session verdict ──────────────────────────────────────────────
+
+/**
+ * One row per session that answers "is this session good or struggling" in a
+ * single bar: stacked composition of dwell ATTEMPT OUTCOMES plus a verdict
+ * colour. Every input is a raw recorded counter — nothing derived beyond
+ * ratios of those counters, so the chart cannot show a number the device
+ * never measured.
+ *
+ *   confirmed / attempts  → selections that landed (the good part)
+ *   retargeted / attempts → gaze had to re-adjust before landing
+ *   dropped+false / rest  → lost progress or wrong activation
+ *
+ * verdict bands (on hit rate, with an attempts floor so tiny sessions cannot
+ * masquerade as verdicts):
+ *   ≥ 70%  DOING WELL        (green)
+ *   55–70% MIXED             (amber)
+ *   < 55%  STRUGGLING        (red)
+ *   attempts < 8  INSUFFICIENT EVIDENCE (grey — mirrors the device's own
+ *                 MIN_ATTEMPTS_PER_SESSION signal gate)
+ */
+export function sessionVerdicts(sessions) {
+  const rows = [];
+  for (const s of sessions) {
+    const attempts = s.raw?.dwellAttempts || 0;
+    if (attempts === 0) continue;
+    const confirmed = s.raw?.confirmed || 0;
+    const retargeted = s.raw?.retargetedAttempts || 0;
+    const falseSel = s.raw?.falseSelections || 0;
+    const dropped = s.raw?.droppedDwells || 0;
+    const rest = Math.max(0, attempts - confirmed - retargeted - falseSel - dropped);
+    const hitRate = s.calculated?.hitRate;
+    const verdict = attempts < 8 || hitRate == null
+      ? 'INSUFFICIENT'
+      : hitRate >= 0.70 ? 'WELL'
+      : hitRate >= 0.55 ? 'MIXED'
+      : 'STRUGGLING';
+    rows.push({
+      sessionId: s.sessionId || s.id,
+      day: (s.recordedAt || '').slice(0, 10),
+      attempts, confirmed, retargeted, falseSel, dropped, rest,
+      hitRate: hitRate != null ? Math.round(hitRate * 100) : null,
+      verdict,
+    });
+  }
+  return rows;
+}
+
+export const VERDICT_META = {
+  WELL: { colour: '#10b981', label: 'Doing well (hit ≥ 70%)' },
+  MIXED: { colour: '#f59e0b', label: 'Mixed (55–70%)' },
+  STRUGGLING: { colour: '#ef4444', label: 'Struggling (< 55%)' },
+  INSUFFICIENT: { colour: '#9ca3af', label: 'Too few attempts to judge' },
+};
+
 // ── data provenance ──────────────────────────────────────────────────────────
 
 export function provenanceLabel(session) {

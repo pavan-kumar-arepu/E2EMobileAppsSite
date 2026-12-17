@@ -24,11 +24,11 @@ import {
   pilotEvalTrend, freeModeTrend, executiveSummary,
   selectionUsage, categoryDistribution, dailySelectionsByTile,
   timeOfDayUsage, perTileAccuracy, proposalLifecycleView, adaptationFunnel,
-  stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS,
+  stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS, sessionVerdicts,
 } from './researchData';
 import {
   MultiLineChart, UsageBars, DonutChart, StackedDailyChart, TimeOfDayChart,
-  ScatterChart, FunnelChart, AdaptationTimeline,
+  ScatterChart, FunnelChart, AdaptationTimeline, VerdictChart,
 } from './charts';
 
 const Badge = ({ kind }) => {
@@ -228,6 +228,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
   const linkedIds = new Set(filteredProposals.map((p) => p.proposalId));
   const unlinked = filteredAdoptions.filter((a) => !a.proposalId || !linkedIds.has(a.proposalId));
   const journey = stageJourney(filtered, filteredAdoptions);
+  const verdicts = sessionVerdicts(filtered);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local';
   const sessionId = (s) => s.sessionId || s.id;
 
@@ -306,9 +307,19 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
       </Section>
 
       {/* ── §3 Patient Interaction Performance ───────────────────────────── */}
-      <Section title="B. Patient Interaction Performance" sub="Chronological, per session. Tooltips carry session id, revision, dwell and attempts.">
+      <Section title="B. Patient Interaction Performance" sub="Chronological, per session. Start with Graph A0 — the at-a-glance verdict. Tooltips on every chart carry session id, revision, dwell and attempts.">
         {free.length < 2 ? <Empty what="measured sessions (need ≥ 2 for a trend)" /> : (
           <>
+            <div className="vc-chart-block">
+              <div className="vc-chart-title">Graph A0 — Session verdict: is the patient doing well or struggling?</div>
+              <p className="vc-note">
+                One bar per session: of every dwell attempt the patient made, how many landed (green),
+                needed re-aiming (amber), mis-fired (red) or were lost. The strip under each bar is the
+                verdict: green = doing well (hit ≥ 70%), amber = mixed (55–70%), red = struggling (&lt; 55%),
+                grey = too few attempts to judge. Hover a bar for the full breakdown.
+              </p>
+              <VerdictChart rows={verdicts} />
+            </div>
             <div className="vc-chart-block">
               <div className="vc-chart-title">Graph A — Selection latency trend</div>
               <MultiLineChart
@@ -429,7 +440,8 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
             <AdaptationTimeline rows={[
               ...tlRows,
               ...unlinked.map((a) => ({
-                proposalId: null, kind: 'device adoption (unlinked)', change: {},
+                proposalId: null,
+                kind: 'device config change (no matching proposal on record)', change: {},
                 events: [{ state: a.error ? 'APPLY_FAILED' : 'APPLIED', label: a.error ? 'apply failed' : 'applied', at: a.appliedAt }],
                 terminalState: a.error ? 'APPLY_FAILED' : 'APPLIED',
               })),
@@ -456,7 +468,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                     <td>{j.stage.label}</td>
                     <td>rev {j.revision} · {fmtTime(j.at)}</td>
                     <td>{j.config.dwell ?? '—'} s · {j.config.tiles ?? '—'} tiles{j.config.hitZone ? ` · ×${j.config.hitZone}` : ''}</td>
-                    <td>{j.proposalId ? <code>{j.proposalId}</code> : 'unlinked'}</td>
+                    <td>{j.proposalId ? <code>{j.proposalId}</code> : 'no proposal on record'}</td>
                   </tr>
                 ))}
               </tbody>
