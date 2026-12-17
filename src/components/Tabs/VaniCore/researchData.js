@@ -139,6 +139,28 @@ export function freeModeTrend(sessions) {
   }));
 }
 
+/**
+ * Session volume & pace: selections and dwell attempts per session, plus the
+ * share of attempts that ended in a real selection. Answers "is the patient
+ * getting more productive per session?" — volume alone can grow from noise.
+ * Only recorded values are used; productivity is null when no attempts ran.
+ */
+export function sessionPace(sessions) {
+  return sessions.map((s) => {
+    const attempts = s.raw?.dwellAttempts || 0;
+    const confirmed = s.raw?.confirmed || 0;
+    return {
+      sessionId: s.sessionId || s.id,
+      day: (s.recordedAt || '').slice(0, 10),
+      attempts,
+      selections: confirmed,
+      productivity: attempts > 0 ? confirmed / attempts : null,
+      dwell: s.config?.dwell_seconds ?? null,
+      revision: s.config?.revision ?? null,
+    };
+  });
+}
+
 // ── §2 executive summary ─────────────────────────────────────────────────────
 
 const num = (v) => (typeof v === 'number' ? v : null);

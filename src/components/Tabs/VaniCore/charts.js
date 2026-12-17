@@ -63,9 +63,9 @@ export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', 
         const h = v * scale;
         const x = PAD + ((W - PAD * 2) / n) * i + ((W - PAD * 2) / n - barW) / 2;
         return (
-          <g key={d[labelKey]}>
+          <g key={i}>
             <rect x={x} y={H - PAD - h} width={barW} height={h} rx="3" fill={colour}>
-              <title>{d[labelKey]}: {v}{unit}</title>
+              <title>{d[labelKey]}: {v}{unit}{d.tip ? `\n${d.tip}` : ''}</title>
             </rect>
             <text x={x + barW / 2} y={H - 8} fontSize="9" fill="#555" textAnchor="middle">
               {String(d[labelKey]).slice(5)}

@@ -21,7 +21,7 @@ import { collection, getDocs, query, limit } from 'firebase/firestore';
 import {
   fetchSessions, fetchEvaluations, fetchLifecycle, fetchAdoptionRecords,
   fetchProposals, fetchInteractionEvents, subscribeSessions, inDateRange,
-  pilotEvalTrend, freeModeTrend, executiveSummary,
+  pilotEvalTrend, freeModeTrend, sessionPace, executiveSummary,
   selectionUsage, categoryDistribution, dailySelectionsByTile,
   timeOfDayUsage, perTileAccuracy, proposalLifecycleView, adaptationFunnel,
   stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS, sessionVerdicts,
@@ -218,6 +218,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
   // ── derived views ────────────────────────────────────────────────────────
   const pilots = pilotEvalTrend(filtered);
   const free = freeModeTrend(filtered);
+  const pace = sessionPace(filtered);
   const summary = executiveSummary({
     sessions: filtered, evaluations: filteredEvals, adoptions: filteredAdoptions,
     proposals: filteredProposals, lifecycle: filteredLifecycle,
@@ -418,6 +419,27 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                     }))}
                     labelKey="day" tip="tooltip" xLabel="session date"
                     series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate', unit: '%' }]} />
+                </div>
+                <div className="vc-chart-block">
+                  <div className="vc-chart-title">Session volume & pace</div>
+                  <Guide direction="up" ideal="selections rising together with attempts — productivity stays near the top of its band; volume alone means nothing"
+                    read="bars = attempts behind each session; line = share of attempts that became a real selection" />
+                  {pace.every((p) => !p.attempts) ? <Empty what="sessions with recorded dwell attempts" /> : (
+                    <MultiLineChart
+                      data={pace.map((p) => ({
+                        day: p.day,
+                        attempts: p.attempts,
+                        sel: p.selections,
+                        prod: p.productivity != null ? Math.round(p.productivity * 100) : null,
+                        tooltip: `${p.selections} selections / ${p.attempts} attempts · dwell ${p.dwell ?? '—'} s · rev ${p.revision ?? '—'}`,
+                      }))}
+                      labelKey="day" tip="tooltip" xLabel="session date"
+                      series={[
+                        { key: 'attempts', colour: '#8a93b5', label: 'Dwell attempts', unit: '' },
+                        { key: 'sel', colour: '#2f7d5f', label: 'Selections', unit: '' },
+                        { key: 'prod', colour: '#b07d2a', label: 'Productivity', unit: '%' },
+                      ]} />
+                  )}
                 </div>
                 <div className="vc-chart-block">
                   <div className="vc-chart-title">Retargeting trend</div>

@@ -5,6 +5,7 @@ jest.mock('../../../firebase', () => ({ db: {} }));
 import {
   inDateRange, latencySummary, executiveSummary, deriveStage, stageJourney,
   selectionUsage, categoryDistribution, dailySelectionsByTile, timeOfDayUsage,
+  sessionPace,
   proposalLifecycleView, adaptationFunnel, beforeAfter, provenanceLabel,
   perTileAccuracy, KNOWN_GAPS, sessionVerdicts,
 } from './researchData';
@@ -71,6 +72,17 @@ describe('selectionUsage — §4 counts actual selections only', () => {
     const pain = cats.find((c) => c.category === 'Medical needs');
     expect(water.count).toBe(2);
     expect(pain.count).toBe(1);
+  });
+});
+
+describe('sessionPace — volume vs productivity', () => {
+  it('computes selections per attempt and leaves productivity null with zero attempts', () => {
+    const rows = sessionPace([
+      sess({ raw: { dwellAttempts: 10, confirmed: 5 } }),
+      sess({ raw: { dwellAttempts: 0, confirmed: 0 } }),
+    ]);
+    expect(rows[0]).toEqual(expect.objectContaining({ attempts: 10, selections: 5, productivity: 0.5 }));
+    expect(rows[1].productivity).toBeNull();
   });
 });
 
