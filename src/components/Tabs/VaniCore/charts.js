@@ -542,7 +542,6 @@ export function DaySessionChart({ rows }) {
   const H2 = Math.min(560, real.length * rowH + PAD);
   const colW = (W - PAD * 2 - 150) / 24;                      // hour slots 0–23
   const barW = Math.min(30, colW * 0.72);
-  const yBase = (d) => PAD + (real.indexOf(d) + 1) * rowH - 10;
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H2}`} style={{ width: '100%', maxWidth: 720 }} role="img"
@@ -559,7 +558,6 @@ export function DaySessionChart({ rows }) {
           const y0 = PAD + di * rowH + 14;
           const base = y0 + rowH - 26;
           const plotH = rowH - 26;
-          const maxSel = Math.max(3, ...d.sessions.map((s) => s.attempts));
           return (
             <g key={d.day}>
               {di > 0 && <line x1={PAD} x2={W - PAD / 2} y1={y0 - 7} y2={y0 - 7} stroke="#eceef7" />}
@@ -574,7 +572,6 @@ export function DaySessionChart({ rows }) {
                 const x = PAD + 140 + hr * colW;
                 const h = s.hitRate != null ? (s.hitRate / 100) * plotH : 4;
                 const colour = STAGE_COLOURS[s.stageId] || '#8a90b8';
-                const dim = (hover && hover.day === di && hover.i !== i) || (hover && hover.day !== di);
                 return (
                   <g key={s.sessionId} onMouseEnter={() => setHover({ day: di, i })}>
                     <rect x={x} y={base - h} width={barW} height={Math.max(3, h)} rx="3" fill={colour}
