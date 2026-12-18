@@ -25,10 +25,11 @@ import {
   selectionUsage, categoryDistribution, dailySelectionsByTile,
   timeOfDayUsage, perTileAccuracy, proposalLifecycleView, adaptationFunnel,
   stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS, sessionVerdicts,
+  daySessionRows,
 } from './researchData';
 import {
   MultiLineChart, UsageBars, DonutChart, StackedDailyChart, TimeOfDayChart,
-  ScatterChart, FunnelChart, AdaptationTimeline, VerdictChart,
+  ScatterChart, FunnelChart, AdaptationTimeline, VerdictChart, DaySessionChart,
 } from './charts';
 
 const Badge = ({ kind }) => {
@@ -243,6 +244,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
     evaluations: filteredEvals, proposals: filteredProposals,
     lifecycle: filteredLifecycle, adoptions: filteredAdoptions,
   });
+  const dayRows = daySessionRows(filtered, filteredAdoptions, filteredProposals);
   const tlRows = proposalLifecycleView(filteredProposals, filteredLifecycle)
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
     .map((v) => ({
@@ -606,6 +608,13 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
             </table>
           )}
           <p className="vc-note">Transitions are derived from VERIFIED applied device configurations, never from a generated proposal alone.</p>
+        </div>
+        <div className="vc-chart-block">
+          <div className="vc-chart-title">Graph D — Day-by-day session drill-down</div>
+          <Guide direction="up" ideal="hit-rate bars rise and stay high across the day; config-change markers align with improvements in the sessions after them"
+            read="each row is one calendar day; every session is a bar (dimmed when too short to be reliable), with green/red markers for engine proposals and applied config changes"
+          />
+          {dayRows.length === 0 ? <Empty what="sessions in the selected range" /> : <DaySessionChart rows={dayRows} />}
         </div>
       </Section>
 

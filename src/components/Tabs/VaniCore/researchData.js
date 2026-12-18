@@ -269,6 +269,64 @@ export function stageJourney(sessions, adoptions) {
   return rows;
 }
 
+/**
+ * Sessions grouped by calendar day (local time) for the Section-D day drill-down.
+ * Every session of the day is kept — including short/invalid ones, flagged so
+ * the chart can dim them instead of silently dropping evidence.
+ */
+export function daySessionRows(sessions, adoptions = [], proposals = []) {
+  const days = new Map();
+  for (const s of sessions) {
+    const at = s.recordedAt ? new Date(s.recordedAt) : null;
+    if (!at || Number.isNaN(at.getTime())) continue;
+    const day = at.toLocaleDateString('en-CA');           // YYYY-MM-DD, local
+    if (!days.has(day)) days.set(day, { day, sessions: [], adoptions: [] });
+    const hit = s.calculated?.hitRate;
+    const attempts = s.raw?.dwellAttempts ?? s.raw?.confirmed ?? 0;
+    const c = s.config || {};
+    const hz = c.hit_zone_factor ?? 1;
+    const dwell = c.dwell_seconds;
+    const stage = deriveStage(c);
+    days.get(day).sessions.push({
+      sessionId: s.sessionId,
+      at: s.recordedAt,
+      time: at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      hitRate: hit != null ? hit * 100 : null,
+      attempts,
+      revision: c.revision ?? null,
+      dwell: dwell ?? null,
+      hitZone: hz,
+      stage: stage?.label || null,
+      stageId: stage?.id ?? null,
+      short: attempts < 5,
+    });
+  }
+  for (const a of adoptions) {
+    const at = a.appliedAt ? new Date(a.appliedAt) : null;
+    if (!at || Number.isNaN(at.getTime())) continue;
+    const day = at.toLocaleDateString('en-CA');
+    if (!days.has(day)) days.set(day, { day, sessions: [], adoptions: [] });
+    days.get(day).adoptions.push({ revision: a.revision, at: a.appliedAt, proposalId: a.proposalId || null });
+  }
+  // Generated proposals (proposal ≠ approval ≠ adoption) get their own marker so
+  // the journey chart shows when the engine SPOKE, not only when it changed.
+  for (const p of proposals) {
+    const at = p.recordedAt ? new Date(p.recordedAt) : null;
+    if (!at || Number.isNaN(at.getTime())) continue;
+    const day = at.toLocaleDateString('en-CA');
+    if (!days.has(day)) days.set(day, { day, sessions: [], adoptions: [], proposals: [] });
+    if (!days.get(day).proposals) days.get(day).proposals = [];
+    days.get(day).proposals.push({
+      proposalId: p.proposalId || null, at: p.recordedAt,
+      direction: p.direction || null,
+      change: p.change || p.proposedChange || null,
+    });
+  }
+  return [...days.values()]
+    .sort((a, b) => b.day.localeCompare(a.day))              // newest day first
+    .map((d) => ({ ...d, sessions: d.sessions.sort((x, y) => x.at.localeCompare(y.at)) }));
+}
+
 // ── §4 communication patterns (interaction telemetry) ────────────────────────
 
 /**
