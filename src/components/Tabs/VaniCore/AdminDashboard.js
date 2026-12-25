@@ -56,7 +56,11 @@ const PatientRow = ({ pat, idx }) => {
       >
         <td><strong>#{idx + 1}</strong></td>
         <td>
-          <div className="vc-pat-name">{pat.patient_name || '—'}</div>
+          <div className="vc-pat-name">{pat.patient_name || '—'}
+            {pat._hasSessions
+              ? <span className="vc-badge badge-green" style={{ marginLeft: 6 }} title="Has gaze-board sessions (study patient)">📊 Study</span>
+              : <span className="vc-badge badge-gray" style={{ marginLeft: 6 }} title="Registration only — no gaze-board sessions">legacy</span>}
+          </div>
           <div className="vc-pat-id">{pat.patient_id || pat._fsId}</div>
         </td>
         <td>
@@ -119,6 +123,11 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
   const pendingFeedback = feedback.filter((f) => !f.approved);
   const activePatients = patients.filter(p => p.status === 'active');
   const pairedPatients = patients.filter(p => p.device_pairing?.paired_devices?.qr_code_generated);
+  const studyPatients = patients.filter(p => p._hasSessions);
+  const [patFilter, setPatFilter] = useState('study');   // study | all
+  // 'Study' is the default view: the 60 patient docs include legacy registration-era
+  // entries with no sessions; the cohort with gaze-board sessions is the real study set.
+  const shownPatients = patFilter === 'study' ? studyPatients : patients;
 
   return (
     <section className="vc-section vc-admin">
@@ -141,7 +150,7 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
               <span className="vc-badge-dot">{pendingFeedback.length}</span>
             )}
             {s === 'Patients' && patients.length > 0 && (
-              <span className="vc-badge-dot vc-badge-dot-green">{patients.length}</span>
+              <span className="vc-badge-dot vc-badge-dot-green" title={`${studyPatients.length} study / ${patients.length} total`}>{studyPatients.length}</span>
             )}
             {s === 'Thresholds' && patients.length > 0 && (
               <span className="vc-badge-dot vc-badge-dot-green">{patients.length}</span>
@@ -153,6 +162,14 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
       {/* Overview */}
       {section === 'Overview' && (
         <div className="vc-grid-3">
+          <div className="vc-stat-card">
+            <div className="vc-stat-num">{studyPatients.length}</div>
+            <div className="vc-stat-label">Study Patients (gaze-board sessions)</div>
+          </div>
+          <div className="vc-stat-card">
+            <div className="vc-stat-num">{patients.length}</div>
+            <div className="vc-stat-label">Total Patients Registered</div>
+          </div>
           <div className="vc-stat-card">
             <div className="vc-stat-num">{activePatients.length}</div>
             <div className="vc-stat-label">Active Patients</div>
@@ -180,12 +197,25 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
               📡 Live — Firestore <code>patients</code> · <code>gestures/&#123;id&#125;/events</code> · <code>notifications/&#123;id&#125;/pending</code>. Click a row to expand.
             </p>
             {patients.length > 0 && (
+              <div className="vc-pat-filter" style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
+                <button
+                  className={`vc-btn-sm ${patFilter === 'study' ? 'vc-btn-primary' : 'vc-btn-outline'}`}
+                  onClick={() => setPatFilter('study')}
+                >Study ({studyPatients.length})</button>
+                <button
+                  className={`vc-btn-sm ${patFilter === 'all' ? 'vc-btn-primary' : 'vc-btn-outline'}`}
+                  onClick={() => setPatFilter('all')}
+                >All ({patients.length})</button>
+              </div>
+            )}
+            {patients.length > 0 && (
               <button
                 className="vc-btn-outline vc-btn-sm"
-                onClick={() => exportCSV('vani-patients.csv', patients.map(p => ({
+                onClick={() => exportCSV('vani-patients.csv', shownPatients.map(p => ({
                   PatientID:    p.patient_id || p._fsId,
                   Name:         p.patient_name || '',
                   Status:       p.status || '',
+                  StudyPatient: p._hasSessions ? 'Yes' : 'No',
                   DeviceID:     p.device_id || '',
                   Stage:        p.current_stage || '',
                   QRPaired:     p.device_pairing?.paired_devices?.qr_code_generated ? 'Yes' : 'No',
@@ -210,9 +240,14 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
                   </tr>
                 </thead>
                 <tbody>
-                  {patients.map((pat, i) => (
+                  {shownPatients.map((pat, i) => (
                     <PatientRow key={pat._fsId || i} pat={pat} idx={i} />
                   ))}
+                  {shownPatients.length === 0 && (
+                    <tr><td colSpan={9} className="vc-empty">
+                      {patFilter === 'study' ? 'No study patients yet — try “All” to see legacy registrations.' : 'No patients found.'}
+                    </td></tr>
+                  )}
                 </tbody>
               </table>
             </div>

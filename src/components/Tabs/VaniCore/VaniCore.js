@@ -16,7 +16,7 @@ import {
 } from './VaniCoreConfig';
 import { auth as fbAuth, db } from '../../../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc, getDocs, updateDoc, deleteDoc, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc, getDocs, updateDoc, deleteDoc, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
 import LoginModal from './LoginModal';
 import SignupModal from './SignupModal';
 import AdminDashboard from './AdminDashboard';
@@ -286,7 +286,7 @@ const HeroCarousel = () => {
   );
 };
 
-const Hero = ({ pilotCount, totalDownloads, gestureCount }) => (
+const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount }) => (
   <section className="vc-hero">
     <div className="vc-hero-badge">Pilot Program — Open Now</div>
     <h1 className="vc-hero-title">VANI — A Voice of Unheard</h1>
@@ -306,8 +306,13 @@ const Hero = ({ pilotCount, totalDownloads, gestureCount }) => (
     </div>
     <div className="vc-hero-stats">
       <div className="vc-hero-stat">
+        <span className="vc-hero-stat-num">{studyCount}</span>
+        <span className="vc-hero-stat-label">Study Patients (gaze-board sessions)</span>
+      </div>
+      <div className="vc-hero-stat-divider" />
+      <div className="vc-hero-stat">
         <span className="vc-hero-stat-num">{pilotCount}</span>
-        <span className="vc-hero-stat-label">Pilots Registered</span>
+        <span className="vc-hero-stat-label">Total Patients Registered</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
@@ -317,7 +322,7 @@ const Hero = ({ pilotCount, totalDownloads, gestureCount }) => (
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
         <span className="vc-hero-stat-num">{gestureCount}</span>
-        <span className="vc-hero-stat-label">Gestures Captured</span>
+        <span className="vc-hero-stat-label">Gesture Records</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
@@ -1050,6 +1055,13 @@ const VaniCore = () => {
               const notifSnap = await getDocs(collection(db, 'notifications', d.id, 'pending'));
               base._pendingNotifs = notifSnap.docs.map(e => e.data());
             } catch { base._pendingNotifs = []; }
+            // Study-patient marker: has gaze-board sessions (PAT-2026122x+ era).
+            // The 60 patient docs include ~50 legacy registration-era entries with
+            // no sessions at all — listing them together as “pilots” was misleading.
+            try {
+              const sSnap = await getDocs(query(collection(db, 'patients', d.id, 'sessions'), limit(1)));
+              base._hasSessions = !sSnap.empty;
+            } catch { base._hasSessions = false; }
             return base;
           }));
           setPatients(patData);
@@ -1193,7 +1205,7 @@ const VaniCore = () => {
         {/* ── Home ── */}
         {activeTab === 'home' && (
           <>
-            <Hero pilotCount={patients.length} totalDownloads={totalDownloads} gestureCount={totalGestures} />
+            <Hero pilotCount={patients.length} studyCount={patients.filter(p => p._hasSessions).length} totalDownloads={totalDownloads} gestureCount={totalGestures} />
           </>
         )}
 
