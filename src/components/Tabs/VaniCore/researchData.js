@@ -506,9 +506,13 @@ export function beforeAfter(sessions, adoptedRevision, adoptionAt, windowSession
   if (!adoptedRevision && !adoptionAt) return null;
   const cut = adoptionAt ? new Date(adoptionAt).getTime() : null;
   const cfgRev = (s) => (s.config?.revision ?? null);
-  const pre = sessions.filter((s) => (cut ? new Date(s.recordedAt || 0).getTime() < cut
+  // A caveated session (e.g. the paged-board 183603) is NOT comparable — keeping
+  // it in the "after" window would report a 100% post-adoption accuracy that is
+  // an artefact of a different board geometry. Exclude it from the comparison.
+  const comparable = sessions.filter((s) => !sessionCaveat(s.sessionId || s.id));
+  const pre = comparable.filter((s) => (cut ? new Date(s.recordedAt || 0).getTime() < cut
     : (cfgRev(s) !== null && cfgRev(s) < adoptedRevision))).slice(-windowSessions);
-  const post = sessions.filter((s) => (cut ? new Date(s.recordedAt || 0).getTime() >= cut
+  const post = comparable.filter((s) => (cut ? new Date(s.recordedAt || 0).getTime() >= cut
     : (cfgRev(s) !== null && cfgRev(s) >= adoptedRevision))).slice(0, windowSessions);
   const pair = (key) => {
     const b = mean(pre.map((s) => num(s.calculated?.[key])).filter((v) => v !== null));
@@ -627,4 +631,27 @@ export const KNOWN_GAPS = [
   'Usability events live in the device-local *_usability.ndjson and are not yet synced to Firestore — the Patient Experience section shows the gap until device-side sync ships.',
   'Session summaries do not carry deviceId; the Device filter applies to adoption records and telemetry only.',
   'Caregiver message DELIVERY (post-selection notification) is not recorded — selections and deliveries must not be conflated.',
+  'Session 20261225_183603 (rev 6, 27/27) ran on a PAGED board (3 tiles/page + control strip), not the 3×3 research board — its prompted accuracy is NOT comparable to the research-board baseline (85.2%) or Experiment 4 (88.9%). It is excluded from trend comparisons until a clean rev-6 research-board session exists.',
 ];
+
+/**
+ * Per-session comparability caveats (documented, not inferred).
+ * Keyed on the session-id suffix so it works with the Firestore sessionId
+ * (…_20261225_183603). These sessions are SHOWN (the evidence is real) but
+ * must not be read as a like-for-like research-board result.
+ */
+export const SESSION_CAVEATS = {
+  '20261225_183603': {
+    label: 'PAGED BOARD — not comparable',
+    text: 'After revision 6 was applied mid-session the board rebuilt as a paged ' +
+      'board (3 tiles/page, NEXT/PREV/PAUSE controls; 33 control events in this ' +
+      'recording), not the 3×3 research board. Prompted accuracy here measures a ' +
+      'different interface and is excluded from the adaptation comparison.',
+  },
+};
+
+export function sessionCaveat(sessionId) {
+  const id = String(sessionId || '');
+  const key = Object.keys(SESSION_CAVEATS).find((k) => id.endsWith(k));
+  return key ? SESSION_CAVEATS[key] : null;
+}

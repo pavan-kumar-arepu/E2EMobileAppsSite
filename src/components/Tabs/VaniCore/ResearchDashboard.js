@@ -25,6 +25,7 @@ import {
   selectionUsage, categoryDistribution, dailySelectionsByTile,
   timeOfDayUsage, perTileAccuracy, proposalLifecycleView, adaptationFunnel,
   stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS, sessionVerdicts,
+  sessionCaveat,
   daySessionRows,
 } from './researchData';
 import {
@@ -472,10 +473,21 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                       <MultiLineChart
                         data={pilots.map((p) => ({
                           day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
-                          tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted`,
+                          tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted` +
+                            (sessionCaveat(p.sessionId) ? ` · ${sessionCaveat(p.sessionId).label}` : ''),
                         }))}
                         labelKey="day" tip="tooltip" xLabel="session date"
                         series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
+                      {pilots.some((p) => sessionCaveat(p.sessionId)) && (
+                        <p className="vc-note" style={{ borderLeft: '3px solid #b07d2a', paddingLeft: 8 }}>
+                          <strong>⚠ Non-comparable session in view:</strong>{' '}
+                          {pilots.filter((p) => sessionCaveat(p.sessionId)).map((p) => (
+                            <span key={p.sessionId}>
+                              {p.sessionId} — {sessionCaveat(p.sessionId).label}. {sessionCaveat(p.sessionId).text}
+                            </span>
+                          ))}
+                        </p>
+                      )}
                     </>
                   )}
                   <p className="vc-note">Separate metric class from free-mode hit rate — never merged.</p>

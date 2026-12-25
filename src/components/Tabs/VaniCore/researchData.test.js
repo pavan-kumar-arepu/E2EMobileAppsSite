@@ -7,7 +7,7 @@ import {
   selectionUsage, categoryDistribution, dailySelectionsByTile, timeOfDayUsage,
   sessionPace,
   proposalLifecycleView, adaptationFunnel, beforeAfter, provenanceLabel,
-  perTileAccuracy, KNOWN_GAPS, sessionVerdicts,
+  perTileAccuracy, KNOWN_GAPS, sessionVerdicts, sessionCaveat, SESSION_CAVEATS,
 } from './researchData';
 
 const T = '2026-12-16T16:00:00.000Z';
@@ -245,5 +245,30 @@ describe('executiveSummary — pilot and free metrics stay separate', () => {
     expect(s.latestPilotAccuracy).toBe(1.0);
     expect(s.latestHitRate).toBe(0.1);
     expect(s.stage.label).toContain('Stage 4');
+  });
+});
+
+describe('non-comparable session caveat (paged board, rev 6)', () => {
+  const paged = sess({
+    sessionId: 'feature2_PAT-20261223171721_20261225_183603',
+    recordedAt: '2026-12-25T13:06:03.000Z',
+    config: { dwell_seconds: 4.0, tile_count: 9, revision: 6, hit_zone_factor: 1.2 },
+    pilotEval: { prompted: 27, correct: 27, incorrect: 0, accuracyVsTarget: 1.0 },
+  });
+  it('flags the paged-board session and nothing else', () => {
+    expect(sessionCaveat('feature2_PAT-20261223171721_20261225_183603')).toBe(SESSION_CAVEATS['20261225_183603']);
+    expect(sessionCaveat('feature2_PAT-20261223171721_20261225_175023')).toBeNull();
+    expect(KNOWN_GAPS.some((g) => g.includes('183603'))).toBe(true);
+  });
+  it('excludes it from the before/after adaptation comparison', () => {
+    const post = sess({
+      sessionId: 'feature2_PAT-20261223171721_20261225_175023',
+      recordedAt: '2026-12-25T13:02:00.000Z',
+      config: { dwell_seconds: 4.0, tile_count: 9, revision: 5, hit_zone_factor: 1.0 },
+      pilotEval: { prompted: 27, correct: 8, incorrect: 19, accuracyVsTarget: 0.296 },
+    });
+    const ba = beforeAfter([post, paged], 6, '2026-12-25T13:06:11.000Z');
+    // the paged-board session must not become the 'after' accuracy
+    expect(ba.postSessionIds).not.toContain(paged.sessionId);
   });
 });
