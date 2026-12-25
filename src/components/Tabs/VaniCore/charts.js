@@ -93,7 +93,12 @@ export function BarChart({ data, labelKey = 'day', valueKey = 'completionRate', 
  */
 export function MultiLineChart({ data, labelKey = 'day', series, tip, xLabel = 'session date' }) {
   const [hover, setHover] = React.useState(null);
-  if (!data || data.length < 2) return null;
+  // A single session is still a real data point (e.g. the session you are
+  // reviewing after a config change). Render it as a labelled dot rather than
+  // returning null — returning null is what hid the only point behind a
+  // session filter and read as "no data".
+  if (!data || data.length < 1) return null;
+  const single = data.length === 1;
   const vals = data.flatMap((d) => series.map((s) => d[s.key])).filter((v) => typeof v === 'number');
   if (!vals.length) return null;
   const niceMax = (v) => {
@@ -105,12 +110,13 @@ export function MultiLineChart({ data, labelKey = 'day', series, tip, xLabel = '
   const min = 0;   // metrics here are ratios/seconds — a zero baseline is honest
   const span = max - min || 1;
   const scale = (v) => (H - PAD * 2) * ((v - min) / span);
-  const stepX = (W - PAD * 1.5) / (data.length - 1);
-  const X = (i) => PAD + i * stepX;
+  const stepX = single ? 0 : (W - PAD * 1.5) / (data.length - 1);
+  const X = (i) => (single ? W / 2 : PAD + i * stepX);
   const onMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
-    const i = Math.max(0, Math.min(data.length - 1, Math.round((px - PAD) / stepX)));
+    const i = single ? 0
+      : Math.max(0, Math.min(data.length - 1, Math.round((px - PAD) / stepX)));
     setHover(i);
   };
   const tipLines = hover != null ? [
@@ -131,8 +137,8 @@ export function MultiLineChart({ data, labelKey = 'day', series, tip, xLabel = '
         </defs>
         <Axes max={max} yUnit={series[0]?.unit || ''}
           xLabels={data.map((d) => d[labelKey])}
-          xTickIdx={[0, Math.floor((data.length - 1) / 2), data.length - 1]} />
-        {hover != null && (
+          xTickIdx={single ? [0] : [0, Math.floor((data.length - 1) / 2), data.length - 1]} />
+        {hover != null && !single && (
           <g>
             <rect x={X(hover) - stepX / 2} y={PAD / 2} width={stepX}
               height={H - PAD - PAD / 2} fill="url(#hoverBand)" />
@@ -146,18 +152,30 @@ export function MultiLineChart({ data, labelKey = 'day', series, tip, xLabel = '
           const path = pts.map((p) => `${X(p.i)},${H - PAD - scale(p.v)}`).join(' ');
           return (
             <g key={s.key}>
-              <polyline points={path} fill="none" stroke={s.colour} strokeWidth="2.2" />
+              {!single && <polyline points={path} fill="none" stroke={s.colour} strokeWidth="2.2" />}
               {pts.map((p) => (
                 <circle key={p.i} cx={X(p.i)} cy={H - PAD - scale(p.v)}
-                  r={hover === p.i ? 5 : 3} fill={s.colour} stroke="#fff" strokeWidth={hover === p.i ? 1.5 : 0}>
+                  r={single ? 6 : (hover === p.i ? 5 : 3)} fill={s.colour} stroke="#fff"
+                  strokeWidth={hover === p.i || single ? 1.5 : 0}>
                   <title>{data[p.i][labelKey]} — {s.label}: {Number(p.v).toFixed(2)}
                     {data[p.i][tip] ? `\n${data[p.i][tip]}` : ''}</title>
                 </circle>
               ))}
+              {single && pts.map((p) => (
+                <text key={`v-${p.i}`} x={X(p.i)} y={H - PAD - scale(p.v) - 12}
+                  fontSize="12" fontWeight="700" fill={s.colour} textAnchor="middle">
+                  {Number(p.v).toFixed(0)}{s.unit || ''}
+                </text>
+              ))}
             </g>
           );
         })}
-        {hover != null && tipLines && (
+        {single && (
+          <text x={W / 2} y={H - PAD + 13} fontSize="10" fill="#4a5280" textAnchor="middle">
+            1 session in view — select a wider date range to see a trend
+          </text>
+        )}
+        {hover != null && tipLines && !single && (
           <g>
             {tipLines.map((line, li) => (
               <text key={li} x={Math.min(X(hover) + 8, W - 150)} y={PAD / 2 + 12 + li * 12}

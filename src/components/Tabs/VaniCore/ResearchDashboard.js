@@ -397,7 +397,7 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
 
       {/* ── §3 Patient Interaction Performance — TABS: one chart on screen at a time ── */}
       <Section title="B. Patient Interaction Performance" sub="Chronological, per session. Hover any chart for the per-session detail (id, revision, dwell, attempts).">
-        {free.length < 2 ? <Empty what="measured sessions (need ≥ 2 for a trend)" /> : (
+        {free.length < 1 ? <Empty what="measured sessions (no sessions in the selected range)" /> : (
           <>
             {/* Always-visible: the at-a-glance verdict */}
             <div className="vc-chart-block">
@@ -466,7 +466,21 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
               <>
                 <div className="vc-chart-block">
                   <div className="vc-chart-title">Prompted accuracy (PilotEvalMode)</div>
-                  {pilots.length < 2 ? <Empty what="prompted sessions (need ≥ 2)" /> : (
+                  {pilots.length > 0 && (() => {
+                    const last = pilots[pilots.length - 1];
+                    const caveat = sessionCaveat(last.sessionId);
+                    return (
+                      <div className="vc-metric-row" style={{ marginBottom: 6 }}>
+                        <span>Latest prompted accuracy · {last.sessionId.slice(-13)}</span>
+                        <strong style={{ fontSize: 18 }}>
+                          {last.accuracy != null ? `${Math.round(last.accuracy * 100)}%` : '—'}
+                          {' '}({last.correct}/{last.prompted})
+                          {caveat ? <span style={{ color: '#b07d2a' }}> — {caveat.label}</span> : null}
+                        </strong>
+                      </div>
+                    );
+                  })()}
+                  {pilots.length < 1 ? <Empty what="prompted sessions in the selected range" /> : (
                     <>
                       <Guide direction="up" ideal="as close to 100% as trials allow — the calibration-health signal"
                         read="falling prompted accuracy with stable free-mode = calibration drift, not decline" />
