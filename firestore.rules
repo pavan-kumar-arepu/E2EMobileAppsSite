@@ -53,11 +53,17 @@ service cloud.firestore {
       match /adaptationProposals/{document} {
         allow read, write: if true;   // TODO: lock down with auth after MVP
       }
-      // Per-dwell interaction telemetry (telemetry.py) — read by the research
-      // dashboard's communication-pattern charts.
-      match /interactionEvents/{patientId}/events/{eventId} {
-        allow read, write: if true;   // TODO: lock down with auth after MVP
-      }
+    }
+
+    // Per-dwell interaction telemetry (telemetry.py) — read by the research
+    // dashboard's communication-pattern charts. TOP-LEVEL path:
+    // interactionEvents/{patientId}/events/{eventId} (telemetry.py’s
+    // COLLECTION = "interactionEvents", written directly on the root
+    // collection). It used to be nested inside /patients/{patientId} above,
+    // where it could never match — the dashboard silently got [] for every
+    // §4 communication chart.
+    match /interactionEvents/{patientId}/events/{eventId} {
+      allow read, write: if true;   // TODO: lock down with auth after MVP
     }
 
     // Gesture events — RPi writes, caregiver reads
