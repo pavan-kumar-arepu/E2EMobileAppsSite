@@ -67,6 +67,14 @@ const Guide = ({ direction, ideal, read }) => (
 
 const pct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
 const secs = (v) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(2)} s`);
+// Session x-axis label: 'YYYYMMDD_HHMMSS' suffix -> 'MM-DD HH:MM'. The dashboard
+// plots one point per SESSION, not per day — several sessions share a date
+// (17 prompted sessions over 2 days), so a date-only label collapsed them onto
+// the same x tick and made the latest (100%) point indistinguishable.
+const shortSession = (sid) => {
+  const m = String(sid || '').match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/);
+  return m ? `${m[2]}-${m[3]} ${m[4]}:${m[5]}` : String(sid || '').slice(-13);
+};
 const fmtTime = (iso) => {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -421,10 +429,10 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                     read="falling line = selection getting harder — check §D for the system's response" />
                   <MultiLineChart
                     data={free.map((f) => ({
-                      day: f.day, hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
-                      tooltip: `${f.attempts ?? '?'} attempts`,
+                      day: shortSession(f.sessionId), hit: f.hitRate != null ? Math.round(f.hitRate * 100) : null,
+                      tooltip: `${f.attempts ?? '?'} attempts · ${f.day}`,
                     }))}
-                    labelKey="day" tip="tooltip" xLabel="session date"
+                    labelKey="day" tip="tooltip" xLabel="session (time)"
                     series={[{ key: 'hit', colour: '#2f7d5f', label: 'Hit rate', unit: '%' }]} />
                 </div>
                 <div className="vc-chart-block">
@@ -434,13 +442,13 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                   {pace.every((p) => !p.attempts) ? <Empty what="sessions with recorded dwell attempts" /> : (
                     <MultiLineChart
                       data={pace.map((p) => ({
-                        day: p.day,
+                        day: shortSession(p.sessionId),
                         attempts: p.attempts,
                         sel: p.selections,
                         prod: p.productivity != null ? Math.round(p.productivity * 100) : null,
-                        tooltip: `${p.selections} selections / ${p.attempts} attempts · dwell ${p.dwell ?? '—'} s · rev ${p.revision ?? '—'}`,
+                        tooltip: `${p.selections} selections / ${p.attempts} attempts · dwell ${p.dwell ?? '—'} s · rev ${p.revision ?? '—'} · ${p.day}`,
                       }))}
-                      labelKey="day" tip="tooltip" xLabel="session date"
+                      labelKey="day" tip="tooltip" xLabel="session (time)"
                       series={[
                         { key: 'attempts', colour: '#8a93b5', label: 'Dwell attempts', unit: '' },
                         { key: 'sel', colour: '#2f7d5f', label: 'Selections', unit: '' },
@@ -454,10 +462,10 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                     read="amber bars in the verdict chart are this metric's effort behind each landing" />
                   <MultiLineChart
                     data={free.map((f) => ({
-                      day: f.day, rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
-                      tooltip: `${f.attempts ?? '?'} attempts`,
+                      day: shortSession(f.sessionId), rt: f.retargetRate != null ? Math.round(f.retargetRate * 100) : null,
+                      tooltip: `${f.attempts ?? '?'} attempts · ${f.day}`,
                     }))}
-                    labelKey="day" tip="tooltip" xLabel="session date"
+                    labelKey="day" tip="tooltip" xLabel="session (time)"
                     series={[{ key: 'rt', colour: '#b04a3a', label: 'Retarget rate', unit: '%' }]} />
                 </div>
               </>
@@ -486,11 +494,11 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
                         read="falling prompted accuracy with stable free-mode = calibration drift, not decline" />
                       <MultiLineChart
                         data={pilots.map((p) => ({
-                          day: p.day, acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
-                          tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted` +
+                          day: shortSession(p.sessionId), acc: p.accuracy != null ? Math.round(p.accuracy * 100) : null,
+                          tooltip: `${p.correct} correct / ${p.incorrect} incorrect of ${p.prompted} prompted · ${p.day}` +
                             (sessionCaveat(p.sessionId) ? ` · ${sessionCaveat(p.sessionId).label}` : ''),
                         }))}
-                        labelKey="day" tip="tooltip" xLabel="session date"
+                        labelKey="day" tip="tooltip" xLabel="session (time)"
                         series={[{ key: 'acc', colour: '#1f5fa8', label: 'Accuracy vs target', unit: '%' }]} />
                       {pilots.some((p) => sessionCaveat(p.sessionId)) && (
                         <p className="vc-note" style={{ borderLeft: '3px solid #b07d2a', paddingLeft: 8 }}>
