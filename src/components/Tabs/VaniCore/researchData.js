@@ -200,12 +200,35 @@ export function executiveSummary({ sessions, evaluations, adoptions, proposals, 
   const openProposals = proposals.filter((p) => p.status === 'proposed' || !p.status);
   const falseSel = free.reduce((a, s) => a + (s.raw?.falseSelections || 0), 0);
   const attempts = free.reduce((a, s) => a + (s.raw?.dwellAttempts || 0), 0);
+  // Prompted accuracy: first and best COMPARABLE (research-board) sessions.
+  // The paged-board rev-6 session (sessionCaveat) is shown but never becomes the
+  // “best” or the comparison anchor.
+  const pilotRows = piloted.map((s) => ({
+    sessionId: s.sessionId || s.id,
+    at: s.recordedAt || null,
+    accuracy: num(s.pilotEval.accuracyVsTarget),
+    correct: s.pilotEval.correct,
+    prompted: s.pilotEval.prompted,
+    revision: s.config?.revision ?? null,
+    hitZone: s.config?.hit_zone_factor ?? null,
+    comparable: !sessionCaveat(s.sessionId || s.id),
+  }));
+  const comparableRows = pilotRows.filter((r) => r.comparable && r.accuracy != null);
+  const firstComparable = comparableRows[0] || null;
+  const bestComparable = comparableRows.reduce((b, r) => (!b || r.accuracy > b.accuracy ? r : b), null);
+  const latestComparable = comparableRows[comparableRows.length - 1] || null;
   return {
     totalSessions: sessions.length,
     totalSelections: free.reduce((a, s) => a + (s.raw?.confirmed || 0), 0),
     totalInteractions: attempts,
     latestHitRate: last ? num(last.calculated?.hitRate) : null,
     latestPilotAccuracy: lastPilot ? num(lastPilot.pilotEval.accuracyVsTarget) : null,
+    latestPilotSession: lastPilot ? (lastPilot.sessionId || lastPilot.id) : null,
+    latestPilotComparable: lastPilot ? !sessionCaveat(lastPilot.sessionId || lastPilot.id) : null,
+    pilotRows,
+    firstComparablePilot: firstComparable,
+    bestComparablePilot: bestComparable,
+    latestComparablePilot: latestComparable,
     ...latencySummary(free),
     latestRetargetRate: last ? num(last.calculated?.retargetRate) : null,
     falseActivationRate: attempts > 0 ? falseSel / attempts : null,

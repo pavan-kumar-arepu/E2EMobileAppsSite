@@ -272,3 +272,29 @@ describe('non-comparable session caveat (paged board, rev 6)', () => {
     expect(ba.postSessionIds).not.toContain(paged.sessionId);
   });
 });
+
+describe('accuracy progression (Executive summary strip)', () => {
+  const pilot = (sid, acc, rev, hz, c, n) => sess({
+    sessionId: `feature2_PAT-20261223171721_${sid}`,
+    config: { dwell_seconds: 4.0, tile_count: 9, revision: rev, hit_zone_factor: hz },
+    pilotEval: { prompted: n, correct: c, incorrect: n - c, accuracyVsTarget: acc },
+  });
+  it('baseline → best comparable → latest; the paged session is flagged, never "best"', () => {
+    const s = executiveSummary({
+      sessions: [
+        pilot('20261225_110101', 0.852, 1, 1.0, 23, 27),
+        pilot('20261225_165004', 0.889, 4, 1.2, 24, 27),
+        pilot('20261225_175023', 0.296, 5, 1.0, 8, 27),
+        pilot('20261225_183603', 1.0, 6, 1.2, 27, 27),
+      ],
+      evaluations: [], adoptions: [], proposals: [], lifecycle: [],
+    });
+    expect(s.pilotRows.map((r) => Math.round(r.accuracy * 100))).toEqual([85, 89, 30, 100]);
+    expect(s.pilotRows.map((r) => r.comparable)).toEqual([true, true, true, false]);
+    expect(Math.round(s.firstComparablePilot.accuracy * 100)).toBe(85);
+    expect(Math.round(s.bestComparablePilot.accuracy * 100)).toBe(89);
+    expect(Math.round(s.latestComparablePilot.accuracy * 100)).toBe(30);
+    expect(s.latestPilotAccuracy).toBe(1.0);
+    expect(s.latestPilotComparable).toBe(false);
+  });
+});

@@ -324,7 +324,50 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
         <div className="vc-thresh-state">Select a participant above — the dashboard reads patients/&#123;id&#125;/sessions and the adaptation evidence collections.</div>
       )}
 
-      {/* ── §2 Executive summary: THREE GROUPED CARDS + expandable full detail ── */}
+      {/* ── §2 Executive summary: ACCURACY PROGRESSION + THREE CARDS + expandable detail ── */}
+      <div className="vc-acc-hero">
+        <div className="vc-acc-hero-head">
+          <span className="vc-acc-hero-title">Prompted accuracy — {summary.pilotRows.length} prompted session(s) in view</span>
+          <span className="vc-note">known-target (PilotEvalMode) · never merged with free-mode hit rate</span>
+        </div>
+        {summary.pilotRows.length === 0 ? (
+          <div className="vc-thresh-state">No prompted sessions in the selected range.</div>
+        ) : (
+          <div className="vc-acc-strip">
+            {summary.pilotRows.map((r, i) => {
+              const show = r.accuracy == null ? '—' : `${Math.round(r.accuracy * 100)}%`;
+              return (
+                <React.Fragment key={r.sessionId || i}>
+                  {i > 0 && <span className="vc-acc-arrow" aria-hidden="true">→</span>}
+                  <div className={`vc-acc-chip${r.comparable ? '' : ' vc-acc-chip-warn'}`}
+                    title={r.comparable ? `${r.sessionId} · rev ${r.revision ?? '—'} · ${r.correct}/${r.prompted}`
+                      : `${r.sessionId} · rev ${r.revision ?? '—'} · PAGED BOARD — not comparable`}>
+                    <span className="vc-acc-chip-val" data-tone={r.accuracy >= 0.9 ? 'good' : r.accuracy < 0.55 ? 'bad' : 'mid'}>{show}</span>
+                    <span className="vc-acc-chip-meta">{r.correct}/{r.prompted} · rev {r.revision ?? '—'}{r.hitZone && r.hitZone > 1 ? ` · ×${r.hitZone}` : ''}</span>
+                    <span className="vc-acc-chip-time">{r.at ? fmtTime(r.at).split(', ')[0] : '—'}</span>
+                    {!r.comparable && <span className="vc-acc-chip-flag">PAGED · n/c</span>}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
+        {summary.firstComparablePilot && summary.bestComparablePilot && (
+          <div className="vc-acc-hero-foot">
+            <span>
+              <strong>Baseline</strong> {Math.round(summary.firstComparablePilot.accuracy * 100)}%
+              {summary.bestComparablePilot !== summary.firstComparablePilot && (
+                <> → best comparable <strong>{Math.round(summary.bestComparablePilot.accuracy * 100)}%</strong>
+                  {' '}(rev {summary.bestComparablePilot.revision ?? '—'}{summary.bestComparablePilot.hitZone > 1 ? `, ×${summary.bestComparablePilot.hitZone}` : ''})</>
+              )}
+              {summary.latestComparablePilot && summary.latestComparablePilot !== summary.bestComparablePilot && (
+                <> → latest comparable <strong>{Math.round(summary.latestComparablePilot.accuracy * 100)}%</strong></>
+              )}
+            </span>
+            <span className="vc-note">PAGED · n/c = paged-board session, excluded from comparison</span>
+          </div>
+        )}
+      </div>
       <div className="vc-sum-cards">
         <div className="vc-sum-card">
           <div className="vc-sum-card-title">Communication</div>
