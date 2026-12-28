@@ -117,6 +117,46 @@ const MILESTONES = [
     tagColor: 'teal',
     body: 'The first build was shared with a real client. Not a demo, not a prototype — a named, versioned installer that someone could open, install, and use. From the first bell that rang in 2025 to an application sitting in someone\'s Applications folder in 2026. This is what the journey looks like when you refuse to stop.',
   },
+  {
+    id: 12,
+    date: 'November 2026',
+    label: 'Nov 2026',
+    title: 'The Board Learned to Fit Its User',
+    icon: '▦',
+    tag: 'Adaptive Board',
+    tagColor: 'purple',
+    body: 'The grid became a configurable model — tiles, page count and hit zones set per patient, not fixed. A caregiver\'s own design: fewer, larger targets with a clear visual rhythm, adjustable as the patient changes. The board stopped being a fixed grid and became something that can be shaped around each person.',
+  },
+  {
+    id: 13,
+    date: 'December 12–13, 2026',
+    label: 'Dec 2026',
+    title: 'The System Started Measuring Itself',
+    icon: '⌬',
+    tag: 'Ground Truth',
+    tagColor: 'blue',
+    body: 'For the first time the system asked a harder question: not \'is the gesture detected?\' but \'was that the selection the patient intended?\' EvalMode (prompted, known-target evaluation) was added alongside free use, so accuracy became a measured number rather than an impression. Everything — sessions, hits, latency — went live on the dashboard for the patient and the doctor to see.',
+  },
+  {
+    id: 14,
+    date: 'December 13–14, 2026',
+    label: 'Dec 2026',
+    title: 'A Closing Loop — and a Field Truth',
+    icon: '∞',
+    tag: 'Adaptation',
+    tagColor: 'teal',
+    body: 'The first fully on-device loop: the system measured a session, proposed a change, the caregiver approved it in VaniCare, and the device applied and acknowledged the new configuration — automatic, with no script in the middle. Then sessions run in the field taught a harder lesson: dwell has a physiological ceiling. Longer holding does not mean easier. Adaptation was redesigned to respect the patient\'s eyes.',
+  },
+  {
+    id: 15,
+    date: 'December 24–25, 2026',
+    label: 'Dec 2026',
+    title: 'Proof, Not Promise',
+    icon: '✓',
+    tag: 'Evidence',
+    tagColor: 'green',
+    body: 'The research instrument was built: every session, every attempt and every adaptation decision now provable from stored records — no simulation, no hand-waving. The first big experiment completed, then the whole adaptive loop ran end-to-end on a real patient: a declining session, a proposed wider target, a caregiver approval, a device acknowledgement. The dashboard now shows the evidence that the loop actually works.',
+  },
 ];
 
 /* ─────────────────────────────────────────────
@@ -124,8 +164,8 @@ const MILESTONES = [
 ───────────────────────────────────────────── */
 const STATS = [
   { value: '2',  label: 'Years in the Making', suffix: '' },
-  { value: '8',  label: 'Gestures — Every One Counts', suffix: '' },
-  { value: '11', label: 'Milestones So Far', suffix: '+' },
+  { value: '9',  label: 'Gaze Board Tiles (3×3)', suffix: '' },
+  { value: '15', label: 'Milestones So Far', suffix: '+' },
   { value: '3',  label: 'Platforms — Mac · Win · Edge', suffix: '' },
 ];
 
@@ -283,7 +323,7 @@ export default function VaniJourney() {
       <section className="vj-timeline-section">
         <div className="vj-timeline-header">
           <h2 className="vj-section-title">The Road, Milestone by Milestone</h2>
-          <p className="vj-section-sub">April 2025 → May 2026 · A bell, two gestures, and a system that refused to stop growing</p>
+          <p className="vj-section-sub">April 2025 → December 2026 · A bell, two gestures, and a system that refused to stop growing</p>
         </div>
 
         <div className="vj-timeline">
@@ -315,7 +355,8 @@ export default function VaniJourney() {
             {[
               { icon: '📷', label: 'IR Camera', desc: 'Bedside edge device captures the face in real‑time' },
               { icon: '🤖', label: 'Vision AI', desc: '478 facial landmarks + real‑time iris inference' },
-              { icon: '⚙️', label: 'Gesture Engine', desc: '8 detectors with per‑patient calibrated thresholds' },
+              { icon: '👁️', label: 'Iris Gaze Engine', desc: 'Iris offset → gaze vector → dwell → tile selection' },
+              { icon: '🔁', label: 'Adaptive Loop', desc: 'Measures each session and proposes the next configuration' },
               { icon: '☁️', label: 'Firebase', desc: 'Gesture events written to Firestore in real‑time' },
               { icon: '📱', label: 'VaniCare App', desc: 'Caregiver receives push notification instantly' },
             ].map((step, i) => (
@@ -325,21 +366,19 @@ export default function VaniJourney() {
                   <div className="vj-pipeline-label">{step.label}</div>
                   <div className="vj-pipeline-desc">{step.desc}</div>
                 </div>
-                {i < 4 && <div className="vj-pipeline-arrow">→</div>}
+                {i < 5 && <div className="vj-pipeline-arrow">→</div>}
               </React.Fragment>
             ))}
           </div>
 
           <div className="vj-gesture-grid">
             {[
-              { gesture: 'Gaze Left', action: 'YES' },
-              { gesture: 'Gaze Right', action: 'NO' },
-              { gesture: 'Double Blink', action: 'HELP' },
-              { gesture: 'Wink Left', action: 'PAIN' },
-              { gesture: 'Wink Right', action: 'WATER' },
-              { gesture: 'Mouth Open', action: 'CALL NURSE' },
-              { gesture: 'Head Left', action: 'FOOD' },
-              { gesture: 'Head Right', action: 'TOILET' },
+              { gesture: 'Gaze on a tile', action: 'Hold — dwell confirms the selection' },
+              { gesture: 'YES / NO', action: 'Confirm · decline' },
+              { gesture: 'HELP · PAIN', action: 'Call for help · signal pain' },
+              { gesture: 'WATER · FOOD', action: 'Ask for what is needed' },
+              { gesture: 'MEDICINES', action: 'Ask for medication' },
+              { gesture: 'FAMILY', action: 'Ask for family' },
             ].map((g) => (
               <div className="vj-gesture-chip" key={g.gesture}>
                 <span className="vj-gesture-name">{g.gesture}</span>
@@ -355,11 +394,11 @@ export default function VaniJourney() {
       <section className="vj-close">
         <div className="vj-close-inner">
           <div className="vj-close-glow" />
-          <h2 className="vj-close-title">Ready for Pilot</h2>
+          <h2 className="vj-close-title">In Real Hands Now</h2>
           <p className="vj-close-body">
             What began as a personal answer to something deeply felt
-            is now ready for the people it was always meant to serve.
-            The first build is in a client's hands. Real patients are next.
+            is now in front of real patients — gaze-board sessions recorded,
+            adaptation loops closed end-to-end, and every selection stored as evidence.
             This is not the end of the journey — it is where it truly begins.
           </p>
           <div className="vj-close-tags">

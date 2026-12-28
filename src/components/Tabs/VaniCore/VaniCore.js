@@ -374,38 +374,18 @@ const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount, interactio
     </div>
     <div className="vc-hero-stats">
       <div className="vc-hero-stat">
-        <span className="vc-hero-stat-num">{studyCount}</span>
-        <span className="vc-hero-stat-label">Study Patients (gaze-board sessions)</span>
-      </div>
-      <div className="vc-hero-stat-divider" />
-      <div className="vc-hero-stat">
         <span className="vc-hero-stat-num">{pilotCount}</span>
-        <span className="vc-hero-stat-label">Total Patients Registered</span>
-      </div>
-      <div className="vc-hero-stat-divider" />
-      <div className="vc-hero-stat">
-        <span className="vc-hero-stat-num">{sessionCount}</span>
-        <span className="vc-hero-stat-label">Gaze-Board Sessions</span>
+        <span className="vc-hero-stat-label">Patients on the Platform</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
         <span className="vc-hero-stat-num">{interactionCount}</span>
-        <span className="vc-hero-stat-label">Eye-Gaze Records (all patients)</span>
-      </div>
-      <div className="vc-hero-stat-divider" />
-      <div className="vc-hero-stat">
-        <span className="vc-hero-stat-num">{gestureCount}</span>
-        <span className="vc-hero-stat-label">Legacy Gesture Records</span>
+        <span className="vc-hero-stat-label">Eye-Gaze Records</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
         <span className="vc-hero-stat-num">{promptedAccuracy != null ? `${Math.round(promptedAccuracy * 100)}%` : '—'}</span>
-        <span className="vc-hero-stat-label">Prompted Accuracy (all sessions)</span>
-      </div>
-      <div className="vc-hero-stat-divider" />
-      <div className="vc-hero-stat">
-        <span className="vc-hero-stat-num">{totalDownloads}</span>
-        <span className="vc-hero-stat-label">App Downloads</span>
+        <span className="vc-hero-stat-label">Prompted Accuracy</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
@@ -414,10 +394,8 @@ const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount, interactio
       </div>
     </div>
     <p className="vc-hero-stat-note">
-      Live from Firestore across all {pilotCount} patient records: {studyCount} with gaze-board sessions
-      {sessionCount ? ` (${sessionCount} sessions)` : ''} · {interactionCount} eye-gaze interaction records
-      (every selection is one record) · {gestureCount} legacy gesture events from the pre-gaze-board era.
-      {promptedAccuracy != null && <> Prompted accuracy is pooled over all prompted sessions (correct / prompted).</>}
+      Live from Firestore · every eye selection is one record · {studyCount} of {pilotCount} patients have gaze-board sessions
+      {sessionCount ? ` (${sessionCount} sessions)` : ''}.
     </p>
   </section>
 );
