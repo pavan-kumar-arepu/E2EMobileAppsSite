@@ -16,6 +16,10 @@ const exportCSV = (filename, rows) => {
 };
 
 const SECTIONS = ['Overview', 'Patients', 'Thresholds', 'Registrations', 'Feedback'];
+// Sections to show when AdminDashboard renders inside the unified Research Dashboard.
+// Registration/Feedback are hidden for now (decided 2026-12-26); pass `visibleSections`
+// to override.
+const DEFAULT_VISIBLE_SECTIONS = ['Overview', 'Patients', 'Thresholds'];
 
 const STATUS_BADGE = {
   active:   { cls: 'badge-green', label: 'Active' },
@@ -111,8 +115,8 @@ const PatientRow = ({ pat, idx }) => {
   );
 };
 
-const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations = [], onApproveFeedback, onDismissFeedback }) => {
-  const [section, setSection] = useState('Overview');
+const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations = [], onApproveFeedback, onDismissFeedback, visibleSections = DEFAULT_VISIBLE_SECTIONS, embedded = false }) => {
+  const [section, setSection] = useState(visibleSections[0] || 'Overview');
   const [thresholdPatient, setThresholdPatient] = useState('');
 
   const totalDownloads =
@@ -130,16 +134,20 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
   const shownPatients = patFilter === 'study' ? studyPatients : patients;
 
   return (
-    <section className="vc-section vc-admin">
+    <section className={'vc-section vc-admin' + (embedded ? ' vc-admin-embedded' : '')}>
       <div className="vc-admin-header">
         <h2 className="vc-section-title">
-          <span className="vc-title-icon">⚙️</span> Admin Dashboard
+          <span className="vc-title-icon">👥</span> {embedded ? 'Patients & Registrations' : 'Admin Dashboard'}
         </h2>
-        <p className="vc-section-sub">Live patient data · Community feedback</p>
+        <p className="vc-section-sub">
+          {embedded
+            ? 'Live patient & registration data (Firestore) — overview, patient list, gesture thresholds'
+            : 'Live patient data · Community feedback'}
+        </p>
       </div>
 
       <div className="vc-admin-nav">
-        {SECTIONS.map((s) => (
+        {SECTIONS.filter((s) => visibleSections.includes(s)).map((s) => (
           <button
             key={s}
             className={'vc-admin-nav-btn ' + (section === s ? 'active' : '')}
@@ -182,10 +190,12 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
             <div className="vc-stat-num">{totalDownloads}</div>
             <div className="vc-stat-label">Total Downloads</div>
           </div>
-          <div className="vc-stat-card vc-stat-pending">
-            <div className="vc-stat-num">{pendingFeedback.length}</div>
-            <div className="vc-stat-label">Feedback Pending Review</div>
-          </div>
+          {visibleSections.includes('Feedback') && (
+            <div className="vc-stat-card vc-stat-pending">
+              <div className="vc-stat-num">{pendingFeedback.length}</div>
+              <div className="vc-stat-label">Feedback Pending Review</div>
+            </div>
+          )}
         </div>
       )}
 

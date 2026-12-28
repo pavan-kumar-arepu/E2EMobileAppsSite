@@ -16,7 +16,7 @@ import {
 } from './VaniCoreConfig';
 import { auth as fbAuth, db } from '../../../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc, getDocs, updateDoc, deleteDoc, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, collection, addDoc, getDocs, updateDoc, deleteDoc, query, orderBy, onSnapshot, limit, startAfter } from 'firebase/firestore';
 import LoginModal from './LoginModal';
 import SignupModal from './SignupModal';
 import AdminDashboard from './AdminDashboard';
@@ -100,25 +100,36 @@ const TopBar = ({ auth, onLogin, onLogout }) => (
 const TABS = [
   { id: 'home',      icon: '🏠', label: 'Home',                   locked: false, hidden: false, desc: '', adminOnly: false },
   { id: 'setup',     icon: '📖', label: 'Setup',                  locked: true,  hidden: false, desc: 'Step-by-step setup in under 10 min', adminOnly: false },
-  { id: 'registration', icon: '📋', label: 'Pilot Registration',  locked: false, hidden: false, desc: 'Register as a pilot participant', adminOnly: false },
+  // Pilot Registration & Feedback are hidden for now (decided 2026-12-26) —
+  // the routes and components are kept intact so they can be re-enabled by
+  // flipping `hidden` back to false.
+  { id: 'registration', icon: '📋', label: 'Pilot Registration',  locked: false, hidden: true,  desc: 'Register as a pilot participant', adminOnly: false },
   { id: 'journey',   icon: '✦',  label: 'Journey',               locked: false, hidden: false, desc: 'The story behind VANI', adminOnly: false },
-  { id: 'feedback',  icon: '💬', label: 'Feedback',              locked: false, hidden: false, desc: 'Read & share community feedback', adminOnly: false },
-  { id: 'dashboard', icon: '📊', label: 'Dashboard',             locked: false, hidden: false, wip: true, desc: 'Your patient dashboard', adminOnly: false },
-  { id: 'research',  icon: '🔬', label: 'Research',              locked: true,  hidden: false, wip: true, desc: 'Research dashboard: evidence, adaptation, adoption', adminOnly: true },
+  { id: 'feedback',  icon: '💬', label: 'Feedback',              locked: false, hidden: true,  desc: 'Read & share community feedback', adminOnly: false },
+  // Dashboard and Research are now merged into one "Research Dashboard" tab.
+  // The `dashboard` route still exists (caregiver/patient views + admin
+  // overview) but is no longer shown in the nav.
+  { id: 'dashboard', icon: '📊', label: 'Dashboard',             locked: false, hidden: true,  wip: true, desc: 'Your patient dashboard', adminOnly: false },
+  { id: 'research',  icon: '🔬', label: 'Research Dashboard',    locked: true,  hidden: false, wip: true, desc: 'Unified research & admin dashboard: evidence, adaptation, adoption, patients', adminOnly: true },
 ];
 
 const TabNav = ({ active, onChange, auth, onLoginRequest }) => {
+  // Research Dashboard (merged Dashboard + Research): visible to admin and
+  // researcher; locked behind sign-in for everyone else so the existing
+  // onLoginRequest flow still asks for credentials.
   const visible = TABS.filter((t) => {
     if (t.hidden) return false;
-    if (t.id === 'dashboard' && !auth) return false;
-    if (t.adminOnly && (!auth || auth.role !== 'admin')) return false;
     return true;
   });
   return (
     <nav className="vc-tab-nav" role="tablist">
       {visible.map((t) => {
-        const isRestricted = !auth && t.locked;
-        const isAdminOnly = t.adminOnly && (!auth || auth.role !== 'admin');
+        const isResearch = t.id === 'research';
+        const signedIn = !!auth;
+        const researchRole = signedIn && (auth.role === 'admin' || auth.role === 'researcher');
+        // locked = need sign-in; admin-only = signed in but no access
+        const isRestricted = !signedIn && (t.locked || t.adminOnly);
+        const isAdminOnly = t.adminOnly && signedIn && !researchRole && !isResearch;
         return (
           <button
             key={t.id}
@@ -130,7 +141,7 @@ const TabNav = ({ active, onChange, auth, onLoginRequest }) => {
             <span className="vc-tab-icon">{t.icon}</span>
             <span className="vc-tab-label">{t.label}</span>
             {(isRestricted || isAdminOnly) && <span className="vc-tab-lock">🔒</span>}
-            {t.wip && (t.id === 'feedback' || (auth && (auth.role === 'admin' || auth.role === 'caregiver'))) && (
+            {t.wip && (t.id === 'feedback' || (auth && (auth.role === 'admin' || auth.role === 'caregiver'))) && t.id !== 'research' && (
               <span className="vc-tab-wip">In Progress</span>
             )}
             {t.desc && <span className="vc-tab-tooltip">{isRestricted ? '🔒 Sign in — ' : ''}{isAdminOnly ? '🔒 Admin only — ' : ''}{t.desc}</span>}
@@ -174,36 +185,56 @@ const HERO_SLIDES = [
     icon: '💔',
     title: 'Why This Pilot Matters',
     content: (
-      <p>
-        Existing assistive devices are expensive, reactive, and require user initiation.
-        VANI is different — it continuously watches, learns, and acts.
-        This pilot is a first step toward giving patients back their independence,
-        dignity, and identity — without surgery, implants, or specialist hardware.
-      </p>
+      <div className="vc-why-grid">
+        <p className="vc-why-lead">
+          Existing assistive devices are <strong>expensive, reactive and need the user to start</strong>.
+          VANI is different — it watches continuously, <strong>learns the patient</strong> and acts.
+          No implants, no surgery, no specialist hardware.
+        </p>
+        <div className="vc-why-points">
+          <div className="vc-why-point"><span>🏥</span><div><strong>Last-function first</strong><span>works from the eye alone, when hands and voice are gone</span></div></div>
+          <div className="vc-why-point"><span>💸</span><div><strong>Affordable by design</strong><span>a laptop webcam + a free board replaces a ₹ lakhs eye-tracker</span></div></div>
+          <div className="vc-why-point"><span>🧠</span><div><strong>Learns one patient</strong><span>per-patient calibration and adaptive dwell/tile sizing</span></div></div>
+          <div className="vc-why-point"><span>🛡️</span><div><strong>Dignity &amp; independence</strong><span>the patient asks for help, water, medicine — themselves, any time</span></div></div>
+        </div>
+        <p className="vc-why-foot">
+          <strong>This pilot</strong> is the first step toward giving patients back their voice, their
+          choices and their dignity — measured honestly, session by session.
+        </p>
+      </div>
     ),
   },
   {
-    icon: '🔧',
-    title: 'What Problems Does VANI Solve?',
+    icon: '🎯',
+    title: 'The Eye Is All We Need — Iris Gaze',
     content: (
-      <div className="vc-gesture-table">
-        <div className="vc-gesture-group-label">✅ Pilot — Signals VaniCore Captures Now</div>
-        <div className="vc-gesture-rows vc-gesture-rows-2col">
-          <div className="vc-gesture-row"><span className="vc-gesture-name">� Blink</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">YES / Confirm</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">😤 Double Blink</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">URGENT — call nurse now!</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">😉 Wink Left</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">NO / Decline</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">😉 Wink Right</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Feeling GOOD / Thank you</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">👁️ Gaze Left</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Attention needed — LEFT side</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">👁️ Gaze Right</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Attention needed — RIGHT side</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">👄 Mouth Open</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Needs WATER or FOOD</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">↩️ Head Left</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Head turned LEFT — check left</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">↪️ Head Right</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Head turned RIGHT — check right</span></div>
+      <div className="vc-iris-grid">
+        <p className="vc-iris-lead">
+          In late-stage ALS / MND the eyes are often the <strong>last voluntary movement</strong> left.
+          VANI turns that eye into a <strong>voice</strong> — no implants, no surgery, no specialist
+          eye-tracker. A plain webcam + the <strong>iris</strong> is the whole interface.
+        </p>
+        <div className="vc-iris-steps">
+          <div className="vc-iris-step">
+            <span className="vc-iris-num">1</span>
+            <div><strong>Find the iris</strong><span>478-point face mesh → iris centre &amp; ring per eye, in pixels</span></div>
+          </div>
+          <div className="vc-iris-step">
+            <span className="vc-iris-num">2</span>
+            <div><strong>Normalise it</strong><span>iris offset ÷ eye width → gaze vector (fx, fy), independent of camera distance</span></div>
+          </div>
+          <div className="vc-iris-step">
+            <span className="vc-iris-num">3</span>
+            <div><strong>Hold &amp; dwell</strong><span>fixation filter + One Euro smoothing → stable point → tile confirmed after dwell (4–10 s, adaptive)</span></div>
+          </div>
         </div>
-        <div className="vc-gesture-group-label vc-gesture-v2">🔄 Coming in v2</div>
-        <div className="vc-gesture-rows vc-gesture-rows-2col">
-          <div className="vc-gesture-row"><span className="vc-gesture-name">💡 IoT Control</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Fan · Light · TV</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">📲 Voice SMS</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Emergency Calling</span></div>
-          <div className="vc-gesture-row"><span className="vc-gesture-name">🗣️ LLM Chat</span><span className="vc-gesture-arrow">→</span><span className="vc-gesture-value">Full Sentences</span></div>
+        <div className="vc-iris-facts">
+          <div className="vc-iris-fact"><strong>1 pt</strong><span>each glance is a record — every selection is logged</span></div>
+          <div className="vc-iris-fact"><strong>Per-eye</strong><span>two eyes fused, the cleaner eye weighted higher</span></div>
+          <div className="vc-iris-fact"><strong>Edge-aware</strong><span>forgiveness at board edges, no overshoot</span></div>
+          <div className="vc-iris-fact"><strong>Head-comp.</strong><span>head yaw/pitch compensated so small head turns don’t drift aim</span></div>
+          <div className="vc-iris-fact"><strong>3×3</strong><span>gap-separated tiles — comfortable target size for weak gaze</span></div>
+          <div className="vc-iris-fact"><strong>0</strong><span>glasses-only, no calibration goggles, no pre-op</span></div>
         </div>
       </div>
     ),
@@ -212,20 +243,41 @@ const HERO_SLIDES = [
     icon: '💻',
     title: 'Technology Behind VANI',
     content: (
-      <p>
-        Built on <strong>Computer Vision + Edge AI</strong> running locally on Windows / macOS,
-        synced to an Android companion app (VaniCare) over <strong>WiFi via Firebase</strong>.
-        Core stack: <strong>Python · Deep Learning · LSTM · Temporal Differencing ·
-        Noise Reduction · Speech Processing · DNN · LLM-assisted interaction</strong>.
-        Future cloud expansion planned on AWS.
-      </p>
+      <div className="vc-tech-grid">
+        <div className="vc-tech-item">
+          <span className="vc-tech-icon">👁️</span>
+          <div><strong>Iris gaze engine</strong><span>MediaPipe mesh → per-eye fusion → One Euro filter → fixation → grid mapper</span></div>
+        </div>
+        <div className="vc-tech-item">
+          <span className="vc-tech-icon">📐</span>
+          <div><strong>Personal calibration</strong><span>3×3 dot grid walk + head compensation → a mapper learned per patient</span></div>
+        </div>
+        <div className="vc-tech-item">
+          <span className="vc-tech-icon">🧩</span>
+          <div><strong>Needs board</strong><span>3×3 to 2×3 tiles: YES · NO · HELP · PAIN · WATER · FOOD · MEDICINES · FAMILY</span></div>
+        </div>
+        <div className="vc-tech-item">
+          <span className="vc-tech-icon">🔁</span>
+          <div><strong>Adaptive engine</strong><span>measures hit rate → proposes dwell/tile/zones change → caregiver approves → device applies</span></div>
+        </div>
+        <div className="vc-tech-item">
+          <span className="vc-tech-icon">📲</span>
+          <div><strong>VaniCare companion</strong><span>Android app receives live selections over WiFi · Firebase sync · FCM push</span></div>
+        </div>
+        <div className="vc-tech-item">
+          <span className="vc-tech-icon">🔒</span>
+          <div><strong>Private by design</strong><span>edge AI on-device · no raw frames leave the machine · only anonymous metrics sync</span></div>
+        </div>
+      </div>
     ),
   },
 ];
 
 const HeroCarousel = () => {
   const [idx, setIdx] = useState(0);
+  const [trackH, setTrackH] = useState(null);
   const timerRef = useRef(null);
+  const itemRefs = useRef([]);
   const total = HERO_SLIDES.length;
 
   const startTimer = useCallback(() => {
@@ -237,6 +289,18 @@ const HeroCarousel = () => {
     startTimer();
     return () => clearInterval(timerRef.current);
   }, [startTimer]);
+
+  // Measure the active slide so the carousel frame matches it — otherwise the
+  // tallest slide sets the height and shorter slides (slide 1) show a big gap.
+  useEffect(() => {
+    const measure = () => {
+      const el = itemRefs.current[idx];
+      if (el) setTrackH(el.offsetHeight);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [idx]);
 
   const goTo = useCallback((next) => {
     setIdx(((next % total) + total) % total);
@@ -250,7 +314,10 @@ const HeroCarousel = () => {
       onMouseEnter={() => clearInterval(timerRef.current)}
       onMouseLeave={startTimer}
     >
-      <div className="vc-carousel-track-wrap">
+      <div
+        className="vc-carousel-track-wrap"
+        style={trackH ? { height: trackH + 28, transition: 'height .35s ease' } : undefined}
+      >
         <div
           className="vc-carousel-track"
           style={{ transform: `translateX(calc(14% - ${idx} * (72% + 16px)))` }}
@@ -258,6 +325,7 @@ const HeroCarousel = () => {
           {HERO_SLIDES.map((slide, i) => (
             <div
               key={i}
+              ref={(el) => { itemRefs.current[i] = el; }}
               className={`vc-hero-card vc-carousel-item${i === idx ? ' active' : ''}`}
               onClick={() => i !== idx && goTo(i)}
             >
@@ -286,7 +354,7 @@ const HeroCarousel = () => {
   );
 };
 
-const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount }) => (
+const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount, interactionCount, sessionCount, promptedAccuracy }) => (
   <section className="vc-hero">
     <div className="vc-hero-badge">Pilot Program — Open Now</div>
     <h1 className="vc-hero-title">VANI — A Voice of Unheard</h1>
@@ -316,13 +384,28 @@ const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount }) => (
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
-        <span className="vc-hero-stat-num">{totalDownloads}</span>
-        <span className="vc-hero-stat-label">App Downloads</span>
+        <span className="vc-hero-stat-num">{sessionCount}</span>
+        <span className="vc-hero-stat-label">Gaze-Board Sessions</span>
+      </div>
+      <div className="vc-hero-stat-divider" />
+      <div className="vc-hero-stat">
+        <span className="vc-hero-stat-num">{interactionCount}</span>
+        <span className="vc-hero-stat-label">Eye-Gaze Records (all patients)</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
         <span className="vc-hero-stat-num">{gestureCount}</span>
-        <span className="vc-hero-stat-label">Gesture Records</span>
+        <span className="vc-hero-stat-label">Legacy Gesture Records</span>
+      </div>
+      <div className="vc-hero-stat-divider" />
+      <div className="vc-hero-stat">
+        <span className="vc-hero-stat-num">{promptedAccuracy != null ? `${Math.round(promptedAccuracy * 100)}%` : '—'}</span>
+        <span className="vc-hero-stat-label">Prompted Accuracy (all sessions)</span>
+      </div>
+      <div className="vc-hero-stat-divider" />
+      <div className="vc-hero-stat">
+        <span className="vc-hero-stat-num">{totalDownloads}</span>
+        <span className="vc-hero-stat-label">App Downloads</span>
       </div>
       <div className="vc-hero-stat-divider" />
       <div className="vc-hero-stat">
@@ -330,6 +413,12 @@ const Hero = ({ pilotCount, studyCount, totalDownloads, gestureCount }) => (
         <span className="vc-hero-stat-label">Platforms</span>
       </div>
     </div>
+    <p className="vc-hero-stat-note">
+      Live from Firestore across all {pilotCount} patient records: {studyCount} with gaze-board sessions
+      {sessionCount ? ` (${sessionCount} sessions)` : ''} · {interactionCount} eye-gaze interaction records
+      (every selection is one record) · {gestureCount} legacy gesture events from the pre-gaze-board era.
+      {promptedAccuracy != null && <> Prompted accuracy is pooled over all prompted sessions (correct / prompted).</>}
+    </p>
   </section>
 );
 
@@ -1005,6 +1094,7 @@ const VaniCore = () => {
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [buildModal, setBuildModal] = useState(null); // null | 'android' | 'windows' | 'mac'
   const [patients, setPatients] = useState([]);
+  const [patientStats, setPatientStats] = useState({ patients: 0, study: 0, sessions: 0, studySessions: 0, studyInteractionEvents: 0, allInteractionEvents: 0, studyPromptedAccuracy: null });
 
   useEffect(() => { writeLS(LS_PILOTS, pilots); }, [pilots]);
   useEffect(() => { writeLS(LS_FEEDBACK, feedback); }, [feedback]);
@@ -1042,6 +1132,12 @@ const VaniCore = () => {
       try {
         const patSnap = await getDocs(collection(db, 'patients'));
         if (!patSnap.empty) {
+          let studyCount = 0;
+          let studySessionCount = 0;
+          let studyInteractionTotal = 0;
+          let allInteractionTotal = 0;
+          let promptedCorrect = 0;
+          let promptedTotal = 0;
           const patData = await Promise.all(patSnap.docs.map(async (d) => {
             const base = { ...d.data(), _fsId: d.id };
             // Fetch recent gesture events
@@ -1058,13 +1154,55 @@ const VaniCore = () => {
             // Study-patient marker: has gaze-board sessions (PAT-2026122x+ era).
             // The 60 patient docs include ~50 legacy registration-era entries with
             // no sessions at all — listing them together as “pilots” was misleading.
+            // Also collect session + interaction totals for the Home counts
+            // (accurate across ALL patients, not just the first page).
             try {
-              const sSnap = await getDocs(query(collection(db, 'patients', d.id, 'sessions'), limit(1)));
+              const sSnap = await getDocs(collection(db, 'patients', d.id, 'sessions'));
               base._hasSessions = !sSnap.empty;
-            } catch { base._hasSessions = false; }
+              base._sessionCount = sSnap.size;
+              if (base._hasSessions) {
+                studyCount += 1;
+                studySessionCount += sSnap.size;
+                sSnap.docs.forEach((sd) => {
+                  const pe = sd.data()?.pilotEval;
+                  if (pe && pe.prompted > 0) {
+                    promptedCorrect += pe.correct || 0;
+                    promptedTotal += pe.prompted || 0;
+                  }
+                });
+              }
+            } catch { base._hasSessions = false; base._sessionCount = 0; }
+            // Interaction telemetry (dwell events) — the “every selection is a record” count.
+            // Firestore caps a single getDocs at ~500 docs, so page through with a
+            // cursor; 2434 events exist for one study patient alone.
+            try {
+              let n = 0;
+              let cursor = null;
+              // eslint-disable-next-line no-constant-condition
+              while (true) {
+                const q = cursor
+                  ? query(collection(db, 'interactionEvents', d.id, 'events'), orderBy('__name__'), startAfter(cursor), limit(1000))
+                  : query(collection(db, 'interactionEvents', d.id, 'events'), orderBy('__name__'), limit(1000));
+                const page = await getDocs(q);
+                n += page.size;
+                if (page.size < 1000) break;
+                cursor = page.docs[page.docs.length - 1];
+              }
+              base._interactionCount = n;
+              allInteractionTotal += n;
+              if (base._hasSessions) studyInteractionTotal += n;
+            } catch { base._interactionCount = 0; }
             return base;
           }));
           setPatients(patData);
+          setPatientStats({
+            patients: patData.length,
+            study: studyCount,
+            sessions: studySessionCount,
+            studyInteractionEvents: studyInteractionTotal,
+            allInteractionEvents: allInteractionTotal,
+            studyPromptedAccuracy: promptedTotal > 0 ? promptedCorrect / promptedTotal : null,
+          });
         }
       } catch { /* patients unavailable */ }
     })();
@@ -1103,7 +1241,12 @@ const VaniCore = () => {
       setAuthLoading(false);
       setShowLogin(false);
       setShowSignup(false);
-      if (user) setActiveTab('dashboard');
+      if (user) {
+        // Admin/researcher lands on the merged Research Dashboard; caregiver and
+        // patient keep their own dashboard view (route still exists, just hidden from nav).
+        const role = user.email === 'admin@vanicore.app' ? 'admin' : 'caregiver';
+        setActiveTab(role === 'admin' ? 'research' : 'dashboard');
+      }
     });
     return () => unsub();
   }, []);
@@ -1189,7 +1332,10 @@ const VaniCore = () => {
   }, []);
 
   const totalDownloads = Object.values(downloads).reduce((s, v) => s + v, 0);
+  // Legacy gesture events (gestures/{pid}/events) — kept as a separate, clearly-labelled count.
   const totalGestures = patients.reduce((s, p) => s + (p._gestureCount || 0), 0);
+  const totalInteractionEvents = patientStats.allInteractionEvents;
+  const studySessionCount = patientStats.sessions;
 
   const myRegistration = auth && (auth.role === 'caregiver' || auth.role === 'patient')
     ? pilots.find((p) => p.alias === (auth.alias || auth.username))
@@ -1205,7 +1351,15 @@ const VaniCore = () => {
         {/* ── Home ── */}
         {activeTab === 'home' && (
           <>
-            <Hero pilotCount={patients.length} studyCount={patients.filter(p => p._hasSessions).length} totalDownloads={totalDownloads} gestureCount={totalGestures} />
+            <Hero
+              pilotCount={patientStats.patients || patients.length}
+              studyCount={patientStats.study || patients.filter(p => p._hasSessions).length}
+              totalDownloads={totalDownloads}
+              gestureCount={totalGestures}
+              interactionCount={totalInteractionEvents}
+              sessionCount={studySessionCount}
+              promptedAccuracy={patientStats.studyPromptedAccuracy}
+            />
           </>
         )}
 
@@ -1224,7 +1378,7 @@ const VaniCore = () => {
                   <h2>Pilot Access Code Required</h2>
                   <p>
                     To access the Setup instructions and downloads, please enter your Pilot Access code.
-                    If you do not yet have a code, complete the Pilot Registration first.
+                    Pilot Registration is paused for now — ask an administrator for a code.
                   </p>
                   <div className="vc-field">
                     <label htmlFor="setup-access-code">Pilot Access Code</label>
@@ -1248,17 +1402,11 @@ const VaniCore = () => {
                         if (isSetupCodeValid(setupCodeInput)) {
                           setSetupAccessGranted(true);
                         } else {
-                          setSetupCodeError('Invalid access code. Please try again or complete pilot registration.');
+                          setSetupCodeError('Invalid access code. Please try again or contact the VANI team for a code.');
                         }
                       }}
                     >
                       Unlock Setup
-                    </button>
-                    <button
-                      className="vc-btn-outline"
-                      onClick={() => setActiveTab('registration')}
-                    >
-                      Go To Pilot Registration
                     </button>
                   </div>
                 </div>
@@ -1274,9 +1422,9 @@ const VaniCore = () => {
                 <button className="vc-btn-primary" onClick={() => setShowLogin(true)}>
                   Sign In
                 </button>
-                <button className="vc-btn-outline" onClick={() => setActiveTab('registration')}>
-                  Register for Pilot Access
-                </button>
+                <p style={{ fontSize: '.8rem', color: '#7a8194', margin: '6px 0 0' }}>
+                  Pilot Registration is paused for now — ask an administrator for an access code.
+                </p>
               </div>
             </div>
           )
@@ -1325,9 +1473,28 @@ const VaniCore = () => {
             : <PatientDashboard auth={auth} myRegistration={myRegistration} />
         )}
 
-        {/* ── Research dashboard (admin/researcher) ── */}
+        {/* ── Research Dashboard (merged Dashboard + Research, admin) ── */}
         {activeTab === 'research' && auth && (auth.role === 'admin' || auth.role === 'researcher') && (
-          <ResearchDashboard patientId={auth.patientId || auth.selectedPatientId || ''} />
+          <div className="vc-research-merged">
+            <div className="vc-research-merged-header">
+              <h2 className="vc-research-merged-title">🔬 Research Dashboard</h2>
+              <p className="vc-research-merged-sub">
+                Unified view: patient-interaction evidence, adaptive intelligence, and every patient record —
+                one place instead of two separate dashboards.
+              </p>
+            </div>
+            <ResearchDashboard patientId={auth.patientId || auth.selectedPatientId || ''} />
+            <AdminDashboard
+              feedback={feedback}
+              downloads={downloads}
+              patients={patients}
+              pilotRegistrations={pilotRegistrations}
+              onApproveFeedback={handleApproveFeedback}
+              onDismissFeedback={handleDismissFeedback}
+              visibleSections={['Overview', 'Patients', 'Thresholds']}
+              embedded
+            />
+          </div>
         )}
 
       </div>
