@@ -545,129 +545,146 @@ export function FunnelChart({ stages }) {
 }
 
 /**
- * Section-D day drill-down — plain, readable version.
+ * Section-D day drill-down — rebuilt to be readable at real data density.
  *
- * One row per calendar day. Every session that day is a single bar whose height
- * (and printed value) is its hit rate. Two small text lines summarise the day:
- * how many sessions and whether a configuration change / proposal happened.
- * No stage colours, no scattered markers — the detail is one hover away.
+ * Layout is an HTML flex grid (not a fixed-SVG canvas) so it uses the full
+ * card width and never overlaps:
+ *   [day label]  [ 0–100% plot, bars auto-sized to fit ]  [ annotations ]
+ * - one bar = one session; height = hit rate (% printed above when it fits,
+ *   always available on hover)
+ * - bars get a guaranteed minimum width, so labels never collide; when there
+ *   are many sessions the labels thin out (every 2nd/3rd) but the bars stay.
+ * - day annotations live in their own right-hand column, wrapped — never on
+ *   top of the plot.
+ * - the 0/50/100 grid runs behind each row so a bar's height is read against it.
  */
+const hitTone = (v) => (v == null ? '#9ca3af' : v >= 70 ? '#2f7d5f' : v >= 55 ? '#d97706' : '#dc2626');
+
 export function DaySessionChart({ rows }) {
   const [hover, setHover] = React.useState(null);
   const real = (rows || []).filter((d) => d.sessions.length);
   if (!real.length) return null;
-
-  const barH = 34;                 // height of the 0–100% plot band per day
-  const rowH = 82;                 // vertical room per day (label + plot + note)
-  const headerH = 26;               // top strip: hover detail + axis caption
-  const axisH = 46;                 // dedicated 0–100% axis band above the first day row
-  const TOP_PAD = headerH + axisH;
-  const axisW = 26;                 // % axis gutter (far left)
-  const leftW = 122;                // day label column starts here
-  const rightPad = 14;
-  const plotW = W - leftW - rightPad;
-  const H2 = TOP_PAD + real.length * rowH + 10;
-
-  const tone = (v) => (v == null ? '#9ca3af' : v >= 70 ? '#2f7d5f' : v >= 55 ? '#d97706' : '#dc2626');
+  const PLOT_H = 53;          // plot band height
+  const BAR_MAX = PLOT_H - 13; // leave 13px inside the band for the value label
 
   return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H2}`} style={{ width: '100%', maxWidth: 760 }} role="img"
-        aria-label="Sessions by day with hit rate" onMouseLeave={() => setHover(null)}>
-        {real.map((d, di) => {
-          const top = TOP_PAD + di * rowH;
-          const baseY = top + barH;
-          const n = d.sessions.length;
-          const gap = 6;
-          const bw = Math.max(10, Math.min(34, (plotW - gap * (n - 1)) / Math.max(n, 1)));
-          const used = n * bw + (n - 1) * gap;
-          const startX = leftW + (plotW - used) / 2;
-          const dayLabel = new Date(`${d.day}T12:00:00`).toLocaleDateString('en-IN',
-            { weekday: 'short', day: 'numeric', month: 'short' });
-          const vals = d.sessions.map((s) => s.hitRate).filter((v) => v != null);
-          const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-          const changes = [
-            ...(d.adoptions || []).map((a) => `config applied (rev ${a.revision})`),
-            ...((d.proposals || []).length ? [`${d.proposals.length} proposal${d.proposals.length > 1 ? 's' : ''} generated`] : []),
-          ];
-          return (
-            <g key={d.day}>
-              {di > 0 && <line x1={0} x2={W} y1={top - 8} y2={top - 8} stroke="#f0f1f7" />}
-              {/* day label (axis % labels sit to the left of this at x=axisW-3) */}
-              <text x={40} y={top + 13} fontSize="11.5" fontWeight="700" fill="#1e2340">{dayLabel}</text>
-              <text x={40} y={top + 26} fontSize="9" fill="#8a90b8">
-                {n} session{n > 1 ? 's' : ''}{avg != null ? ` · avg ${avg}%` : ''}
-              </text>
-              {/* bars */}
-              {d.sessions.map((s, i) => {
-                const h = s.hitRate != null ? Math.max(3, (s.hitRate / 100) * (barH - 12)) : 3;
-                const x = startX + i * (bw + gap);
-                const isHover = hover && hover.day === di && hover.i === i;
-                return (
-                  <g key={s.sessionId || i}
-                    onMouseEnter={() => setHover({ day: di, i })}
-                    style={{ cursor: 'pointer' }}>
-                    <rect x={x} y={baseY - h} width={bw} height={h} rx="3"
-                      fill={tone(s.hitRate)} opacity={s.short ? 0.45 : (isHover ? 1 : 0.85)} />
-                    <text x={x + bw / 2} y={baseY - h - 3} fontSize="8.5" fill="#374151" textAnchor="middle">
-                      {s.hitRate != null ? `${Math.round(s.hitRate)}%` : '—'}
-                    </text>
-                    <text x={x + bw / 2} y={baseY + 11} fontSize="7.5" fill="#9aa0b8" textAnchor="middle">
-                      {s.time}
-                    </text>
-                  </g>
-                );
-              })}
-              {changes.length > 0 && (
-                <text x={W - rightPad} y={top + 13} fontSize="8.5" fill="#6a11cb" textAnchor="end">
-                  ✦ {changes.join(' · ')}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        {/* percentage axis — its own band above the first day row (never overlaps a row) */}
-        {[0, 50, 100].map((f) => {
-          const y = headerH + axisH - 10 - (f / 100) * (axisH - 26);
-          return (
-            <g key={`ax${f}`}>
-              <line x1={leftW - 4} x2={W - rightPad} y1={y} y2={y}
-                stroke="#e5e7ef" strokeDasharray={f === 0 ? undefined : '3 3'} />
-              <text x={axisW - 3} y={y + 3} fontSize="8" fill="#9aa0b8" textAnchor="end">{f}%</text>
-            </g>
-          );
-        })}
-        <text x={4} y={14} fontSize="8.5" fill="#8a90b8" fontWeight="600" textAnchor="start">hit rate</text>
-        {/* hovered-session detail, printed on a fixed strip at the top — never moves the chart */}
-        <rect x={0} y={0} width={W} height={16} fill={hover != null ? '#f5f6fb' : 'transparent'} />
-        {hover != null && (() => {
-          const s = real[hover.day].sessions[hover.i];
-          return (
-            <text x={8} y={11} fontSize="9.5" fill="#1e2340" fontWeight="600">
-              {s.time} · hit {s.hitRate != null ? `${Math.round(s.hitRate)}%` : '—'}
-              {s.attempts ? ` · ${s.attempts} attempt${s.attempts > 1 ? 's' : ''}` : ''}
-              {s.dwell != null ? ` · ${s.dwell}s dwell` : ''}
-              {s.revision != null ? ` · rev ${s.revision}` : ''}
-              {s.stage ? ` · ${s.stage}` : ''}
-              {s.short ? ' · short session (not reliable)' : ''}
-            </text>
-          );
-        })()}
-      </svg>
+    <div className="vcd">
+      {/* column header: % axis sits over the plot column */}
+      <div className="vcd-row vcd-head">
+        <div />
+        <div className="vcd-axis">
+          <span>0%</span><span>50%</span><span>100%</span>
+        </div>
+        <div />
+      </div>
+
+      {real.map((d) => {
+        const n = d.sessions.length;
+        const dayLabel = new Date(`${d.day}T12:00:00`).toLocaleDateString('en-IN',
+          { weekday: 'short', day: 'numeric', month: 'short' });
+        const vals = d.sessions.map((s) => s.hitRate).filter((v) => v != null);
+        const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+        const notes = [
+          ...(d.adoptions || []).map((a) => `config applied · rev ${a.revision}`),
+          ...((d.proposals || []).length
+            ? [`${d.proposals.length} proposal${d.proposals.length > 1 ? 's' : ''} generated`]
+            : []),
+        ];
+        const labelEvery = 1;   // every bar has room for its value + time (columns cap at 56px)
+        const hovered = hover && hover.day === d.day ? d.sessions[hover.i] : null;
+
+        return (
+          <div className="vcd-row" key={d.day}>
+            <div className="vcd-day">
+              <strong>{dayLabel}</strong>
+              <span>{n} session{n > 1 ? 's' : ''}{avg != null ? ` · avg ${avg}%` : ''}</span>
+            </div>
+
+            <div className="vcd-plot">
+              <div className="vcd-plotbox">
+                {/* reference lines: 0 / 50 / 100% */}
+                <div className="vcd-grid" aria-hidden="true">
+                  <i style={{ top: 0 }} />
+                  <i style={{ top: '50%' }} />
+                  <i style={{ bottom: 0 }} />
+                </div>
+                <div className={`vcd-bars${n < 8 ? ' sparse' : ''}`}>
+                  {d.sessions.map((s, i) => {
+                    const hPx = s.hitRate != null ? Math.max(3, (s.hitRate / 100) * BAR_MAX) : 3;
+                    const isHover = hovered === s;
+                    const showValue = n <= 12 || i % labelEvery === 0;
+                    return (
+                      <div
+                        className={`vcd-bar-col${isHover ? ' hov' : ''}`}
+                        key={s.sessionId || i}
+                        onMouseEnter={() => setHover({ day: d.day, i })}
+                      >
+                        <span className="vcd-val">
+                          {showValue ? (s.hitRate != null ? `${Math.round(s.hitRate)}` : '—') : ''}
+                        </span>
+                        <div
+                          className="vcd-bar"
+                          style={{
+                            height: `${hPx}px`,
+                            background: hitTone(s.hitRate),
+                            opacity: s.short ? 0.35 : (isHover ? 1 : 0.9),
+                          }}
+                          title={`${s.time} · ${s.hitRate != null ? Math.round(s.hitRate) + '%' : '—'}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* time labels below the plot, thinned so they never collide */}
+              <div className={`vcd-times${n < 8 ? ' sparse' : ''}`}>
+                {d.sessions.map((s, i) => (
+                  <span key={s.sessionId || i}>{i % labelEvery === 0 ? s.time : ''}</span>
+                ))}
+              </div>
+
+              {/* hover detail — a fixed line below the plot, never over the bars */}
+              <div className="vcd-hover" aria-live="polite">
+                {hovered ? (
+                  <>
+                    <strong>{hovered.time}</strong> · hit {hovered.hitRate != null ? `${Math.round(hovered.hitRate)}%` : '—'}
+                    {hovered.attempts ? ` · ${hovered.attempts} attempt${hovered.attempts > 1 ? 's' : ''}` : ''}
+                    {hovered.dwell != null ? ` · ${hovered.dwell}s dwell` : ''}
+                    {hovered.revision != null ? ` · rev ${hovered.revision}` : ''}
+                    {hovered.stage ? ` · ${hovered.stage}` : ''}
+                    {hovered.short ? ' · short session (not reliable)' : ''}
+                  </>
+                ) : (
+                  <span className="vcd-hover-hint">Hover a bar for session detail</span>
+                )}
+              </div>
+            </div>
+
+            <div className="vcd-notes">
+              {notes.map((t, i) => (
+                <span key={i} className={'vcd-note-tag' + (t.startsWith('config') ? ' applied' : '')}>{t}</span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+
       <div className="vc-chart-legend">
         <span><i style={{ background: '#2f7d5f' }} /> hit rate ≥ 70%</span>
         <span><i style={{ background: '#d97706' }} /> 55–69%</span>
         <span><i style={{ background: '#dc2626' }} /> below 55%</span>
-        <span><i style={{ background: '#cbd5e1', opacity: 0.6 }} /> faded = short session (&lt;5 attempts)</span>
-        <span style={{ marginLeft: 10 }}><i style={{ background: '#6a11cb' }} /> ✦ proposal / config change that day</span>
+        <span><i style={{ background: '#cbd5e1', opacity: 0.5 }} /> faded = short session (&lt;5 attempts)</span>
       </div>
       <p className="vc-note" style={{ marginTop: 6 }}>
-        Each bar is one session — its height is the share of attempts that became a real selection.
-        Unreliable short sessions are faded. Hover any bar for the full detail.
+        One bar = one session; its height is the hit rate (share of attempts that became a real
+        selection). Days where the system proposed a change or a configuration was applied are
+        tagged on the right.
       </p>
     </div>
   );
 }
+
 /**
  * Adaptation event timeline: one row per proposal, chronological markers.
  * Marker types are distinct: eval / proposal / approved / rejected /

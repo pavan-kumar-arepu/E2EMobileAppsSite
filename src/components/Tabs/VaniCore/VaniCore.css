@@ -3819,3 +3819,77 @@
 .vc-acc-arrow { align-self: center; color: var(--vc-text-3, #8a90b8); font-size: 14px; }
 .vc-acc-hero-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--vc-border); font-size: 12px; color: var(--vc-text-2, #4a5280); }
+
+/* ── Day-by-day session chart (Graph D, section D) ────────────────────── */
+.vcd { display: flex; flex-direction: column; width: 100%; }
+.vcd-row {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) 168px;
+  gap: 14px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid #eef0f7;
+}
+.vcd-head { border-top: none; padding: 0 0 4px; align-items: end; }
+.vcd-day { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; }
+.vcd-day strong { font-size: 12px; color: #1e2340; }
+.vcd-day span { font-size: 10.5px; color: #8a90b8; }
+
+.vcd-plot { min-width: 0; }
+/* the fixed-height 0–100% plot box that all bars are measured against */
+.vcd-plotbox { position: relative; height: 66px; overflow: visible; }   /* 13px label slot + 53px plot */
+.vcd-grid { position: absolute; left: 0; right: 0; top: 26px; height: 41px; pointer-events: none; }
+.vcd-grid i { position: absolute; left: 0; right: 0; height: 1px; background: #dfe3f0; }
+.vcd-grid i:nth-child(2) { background: transparent; border-top: 1px dashed #d9dded; }
+
+.vcd-bars {
+  position: absolute; left: 0; right: 0; top: 13px; height: 53px;
+  display: flex; align-items: flex-end; gap: 3px;
+}
+.vcd-bars.sparse { justify-content: flex-start; }
+.vcd-bar-col {
+  flex: 1 1 0; min-width: 4px; max-width: 56px;
+  display: flex; flex-direction: column; align-items: stretch;
+  justify-content: flex-end; height: 100%; cursor: pointer;
+}
+.vcd-val {
+  height: 13px; line-height: 13px; text-align: center;
+  font-size: 8.5px; color: #5b6280; white-space: nowrap;
+  flex: 0 0 13px;
+}
+.vcd-bar { width: 100%; border-radius: 2px 2px 0 0; min-height: 3px; }
+.vcd-bar-col.hov .vcd-val { color: #111; font-weight: 700; }
+
+.vcd-times {
+  display: flex; gap: 3px; height: 13px; margin-top: 3px;
+}
+.vcd-times span {
+  flex: 1 1 0; min-width: 4px; max-width: 56px;
+  font-size: 8px; color: #9aa0b8; text-align: center; white-space: nowrap;
+}
+.vcd-times.sparse { justify-content: flex-start; }
+
+.vcd-hover {
+  font-size: 10.5px; color: #4a5280; min-height: 15px; margin-top: 5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vcd-hover-hint { color: #b2b7cc; }
+
+.vcd-axis {
+  display: flex; justify-content: space-between;
+  font-size: 9px; color: #9aa0b8; padding: 0 1px 2px;
+  border-bottom: 1px solid #eef0f7;
+}
+.vcd-notes { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; }
+.vcd-note-tag {
+  font-size: 9.5px; color: #6a11cb; background: #f3f0ff;
+  border-radius: 4px; padding: 2px 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vcd-note-tag.applied { color: #0f7a67; background: #e8faf5; }
+
+@media (max-width: 720px) {
+  .vcd-row { grid-template-columns: 92px minmax(0, 1fr); }
+  .vcd-notes { grid-column: 2; flex-direction: row; flex-wrap: wrap; padding-top: 2px; }
+  .vcd-hover { white-space: normal; }
+}
