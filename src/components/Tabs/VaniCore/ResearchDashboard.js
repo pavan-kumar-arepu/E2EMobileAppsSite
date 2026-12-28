@@ -687,9 +687,9 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
           <p className="vc-note">Transitions are derived from VERIFIED applied device configurations, never from a generated proposal alone.</p>
         </div>
         <div className="vc-chart-block">
-          <div className="vc-chart-title">Graph D — Day-by-day session drill-down</div>
-          <Guide direction="up" ideal="hit-rate bars rise and stay high across the day; config-change markers align with improvements in the sessions after them"
-            read="each row is one calendar day; every session is a bar (dimmed when too short to be reliable), with green/red markers for engine proposals and applied config changes"
+          <div className="vc-chart-title">Graph D — Sessions day by day</div>
+          <Guide direction="up" ideal="bars stay tall and green (≥ 70%) — each bar is one session"
+            read="one row per day; bar height = hit rate (share of attempts that became a real selection). Faded bars are short sessions. When a config change or proposal happened that day, it is written at the right of the row"
           />
           {dayRows.length === 0 ? <Empty what="sessions in the selected range" /> : <DaySessionChart rows={dayRows} />}
         </div>

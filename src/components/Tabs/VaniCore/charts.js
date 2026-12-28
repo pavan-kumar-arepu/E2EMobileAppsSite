@@ -545,109 +545,129 @@ export function FunnelChart({ stages }) {
 }
 
 /**
- * Section-D day drill-down: one row per calendar day, every session of that
- * day as a bar (height = hit rate, colour = stage at the time). Adaptation
- * markers sit on the day the config change was verified applied.
+ * Section-D day drill-down — plain, readable version.
+ *
+ * One row per calendar day. Every session that day is a single bar whose height
+ * (and printed value) is its hit rate. Two small text lines summarise the day:
+ * how many sessions and whether a configuration change / proposal happened.
+ * No stage colours, no scattered markers — the detail is one hover away.
  */
-const STAGE_COLOURS = {
-  2: '#f59e0b', 3: '#0ea5e9', 4: '#6366f1', 5: '#10b981', 6: '#a855f7',
-};
 export function DaySessionChart({ rows }) {
   const [hover, setHover] = React.useState(null);
   const real = (rows || []).filter((d) => d.sessions.length);
   if (!real.length) return null;
-  const rowH = Math.max(46, Math.max(...real.map((d) => d.sessions.length)) * 16 + 22);
-  const H2 = Math.min(560, real.length * rowH + PAD);
-  const colW = (W - PAD * 2 - 150) / 24;                      // hour slots 0–23
-  const barW = Math.min(30, colW * 0.72);
+
+  const barH = 34;                 // height of the 0–100% plot band per day
+  const rowH = 82;                 // vertical room per day (label + plot + note)
+  const headerH = 26;               // top strip: hover detail + axis caption
+  const axisH = 46;                 // dedicated 0–100% axis band above the first day row
+  const TOP_PAD = headerH + axisH;
+  const axisW = 26;                 // % axis gutter (far left)
+  const leftW = 122;                // day label column starts here
+  const rightPad = 14;
+  const plotW = W - leftW - rightPad;
+  const H2 = TOP_PAD + real.length * rowH + 10;
+
+  const tone = (v) => (v == null ? '#9ca3af' : v >= 70 ? '#2f7d5f' : v >= 55 ? '#d97706' : '#dc2626');
+
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H2}`} style={{ width: '100%', maxWidth: 720 }} role="img"
-        onMouseLeave={() => setHover(null)}>
-        {[0, 50, 100].map((f) => (
-          <g key={f}>
-            <line x1={PAD + 130} x2={W - PAD / 2}
-              y1={PAD + rowH - 10 - (f / 100) * (rowH - 24)} y2={PAD + rowH - 10 - (f / 100) * (rowH - 24)}
-              stroke="#e3e6f2" strokeDasharray="3 3" />
-            <text x={PAD + 126} y={PAD + rowH - 7 - (f / 100) * (rowH - 24)} fontSize="9" fill="#8a90b8" textAnchor="end">{f}%</text>
-          </g>
-        ))}
+      <svg viewBox={`0 0 ${W} ${H2}`} style={{ width: '100%', maxWidth: 760 }} role="img"
+        aria-label="Sessions by day with hit rate" onMouseLeave={() => setHover(null)}>
         {real.map((d, di) => {
-          const y0 = PAD + di * rowH + 14;
-          const base = y0 + rowH - 26;
-          const plotH = rowH - 26;
+          const top = TOP_PAD + di * rowH;
+          const baseY = top + barH;
+          const n = d.sessions.length;
+          const gap = 6;
+          const bw = Math.max(10, Math.min(34, (plotW - gap * (n - 1)) / Math.max(n, 1)));
+          const used = n * bw + (n - 1) * gap;
+          const startX = leftW + (plotW - used) / 2;
+          const dayLabel = new Date(`${d.day}T12:00:00`).toLocaleDateString('en-IN',
+            { weekday: 'short', day: 'numeric', month: 'short' });
+          const vals = d.sessions.map((s) => s.hitRate).filter((v) => v != null);
+          const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+          const changes = [
+            ...(d.adoptions || []).map((a) => `config applied (rev ${a.revision})`),
+            ...((d.proposals || []).length ? [`${d.proposals.length} proposal${d.proposals.length > 1 ? 's' : ''} generated`] : []),
+          ];
           return (
             <g key={d.day}>
-              {di > 0 && <line x1={PAD} x2={W - PAD / 2} y1={y0 - 7} y2={y0 - 7} stroke="#eceef7" />}
-              <text x={PAD} y={y0 + 12} fontSize="11" fill="#1e2340" style={{ fontWeight: 600 }}>
-                {new Date(`${d.day}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+              {di > 0 && <line x1={0} x2={W} y1={top - 8} y2={top - 8} stroke="#f0f1f7" />}
+              {/* day label (axis % labels sit to the left of this at x=axisW-3) */}
+              <text x={40} y={top + 13} fontSize="11.5" fontWeight="700" fill="#1e2340">{dayLabel}</text>
+              <text x={40} y={top + 26} fontSize="9" fill="#8a90b8">
+                {n} session{n > 1 ? 's' : ''}{avg != null ? ` · avg ${avg}%` : ''}
               </text>
-              <text x={PAD} y={y0 + 26} fontSize="9" fill="#8a90b8">
-                {d.sessions.length} session{d.sessions.length > 1 ? 's' : ''}
-              </text>
+              {/* bars */}
               {d.sessions.map((s, i) => {
-                const hr = s.at ? new Date(s.at).getHours() + new Date(s.at).getMinutes() / 60 : i;
-                const x = PAD + 140 + hr * colW;
-                const h = s.hitRate != null ? (s.hitRate / 100) * plotH : 4;
-                const colour = STAGE_COLOURS[s.stageId] || '#8a90b8';
+                const h = s.hitRate != null ? Math.max(3, (s.hitRate / 100) * (barH - 12)) : 3;
+                const x = startX + i * (bw + gap);
+                const isHover = hover && hover.day === di && hover.i === i;
                 return (
-                  <g key={s.sessionId} onMouseEnter={() => setHover({ day: di, i })}>
-                    <rect x={x} y={base - h} width={barW} height={Math.max(3, h)} rx="3" fill={colour}
-                      opacity={s.short ? 0.4 : (hover ? (hover.day === di && hover.i === i ? 1 : 0.45) : 0.9)} />
-                    <text x={x + barW / 2} y={base + 10} fontSize="8" fill="#555" textAnchor="middle">
+                  <g key={s.sessionId || i}
+                    onMouseEnter={() => setHover({ day: di, i })}
+                    style={{ cursor: 'pointer' }}>
+                    <rect x={x} y={baseY - h} width={bw} height={h} rx="3"
+                      fill={tone(s.hitRate)} opacity={s.short ? 0.45 : (isHover ? 1 : 0.85)} />
+                    <text x={x + bw / 2} y={baseY - h - 3} fontSize="8.5" fill="#374151" textAnchor="middle">
+                      {s.hitRate != null ? `${Math.round(s.hitRate)}%` : '—'}
+                    </text>
+                    <text x={x + bw / 2} y={baseY + 11} fontSize="7.5" fill="#9aa0b8" textAnchor="middle">
                       {s.time}
                     </text>
                   </g>
                 );
               })}
-              {(d.proposals || []).map((p, i) => (
-                <g key={`p${i}`}>
-                  <circle cx={PAD + 140 + colW * 24 * 0.94} cy={y0 + 30 + i * 16} r="5"
-                    fill={p.direction && p.direction.includes('step-down') ? '#3b82f6' : '#6a11cb'}
-                    opacity={0.9}>
-                    <title>proposal generated{p.direction ? ` — ${p.direction}` : ''}\n{p.change ? JSON.stringify(p.change) : ''}\n{p.proposalId || ''}</title>
-                  </circle>
-                  <text x={PAD + 140 + colW * 24 * 0.94 + 8} y={y0 + 33 + i * 16} fontSize="8.5" fill="#6a11cb">
-                    ◆ proposal{p.direction ? ` ${p.direction}` : ''}
-                  </text>
-                </g>
-              ))}
-              {d.adoptions.map((a, i) => (
-                <g key={i}>
-                  <line x1={PAD + 140 + colW * 24 * 0.98} x2={PAD + 140 + colW * 24 * 0.98}
-                    y1={y0 + 4} y2={base} stroke="#00c9a7" strokeWidth="2" strokeDasharray="4 3" opacity={0.8}>
-                    <title>config applied: rev {a.revision} ({a.proposalId ? 'proposal ' + a.proposalId.slice(-8) : 'unlinked'})</title>
-                  </line>
-                  <text x={W - PAD / 2 - 4} y={y0 + 12} fontSize="8.5" fill="#00a98a" textAnchor="end">
-                    ⚡ rev {a.revision} applied
-                  </text>
-                </g>
-              ))}
+              {changes.length > 0 && (
+                <text x={W - rightPad} y={top + 13} fontSize="8.5" fill="#6a11cb" textAnchor="end">
+                  ✦ {changes.join(' · ')}
+                </text>
+              )}
             </g>
           );
         })}
+        {/* percentage axis — its own band above the first day row (never overlaps a row) */}
+        {[0, 50, 100].map((f) => {
+          const y = headerH + axisH - 10 - (f / 100) * (axisH - 26);
+          return (
+            <g key={`ax${f}`}>
+              <line x1={leftW - 4} x2={W - rightPad} y1={y} y2={y}
+                stroke="#e5e7ef" strokeDasharray={f === 0 ? undefined : '3 3'} />
+              <text x={axisW - 3} y={y + 3} fontSize="8" fill="#9aa0b8" textAnchor="end">{f}%</text>
+            </g>
+          );
+        })}
+        <text x={4} y={14} fontSize="8.5" fill="#8a90b8" fontWeight="600" textAnchor="start">hit rate</text>
+        {/* hovered-session detail, printed on a fixed strip at the top — never moves the chart */}
+        <rect x={0} y={0} width={W} height={16} fill={hover != null ? '#f5f6fb' : 'transparent'} />
         {hover != null && (() => {
           const s = real[hover.day].sessions[hover.i];
           return (
-            <text x={W / 2 - 120} y={PAD / 2 + 6} fontSize="10" fill="#1e2340" style={{ fontWeight: 600 }}>
-              {s.sessionId?.slice(-13)} · {s.time} · hit {s.hitRate != null ? `${Math.round(s.hitRate)}%` : '—'} · {s.attempts} attempts · {s.stage || 'stage unknown'}
+            <text x={8} y={11} fontSize="9.5" fill="#1e2340" fontWeight="600">
+              {s.time} · hit {s.hitRate != null ? `${Math.round(s.hitRate)}%` : '—'}
+              {s.attempts ? ` · ${s.attempts} attempt${s.attempts > 1 ? 's' : ''}` : ''}
+              {s.dwell != null ? ` · ${s.dwell}s dwell` : ''}
+              {s.revision != null ? ` · rev ${s.revision}` : ''}
+              {s.stage ? ` · ${s.stage}` : ''}
+              {s.short ? ' · short session (not reliable)' : ''}
             </text>
           );
         })()}
       </svg>
       <div className="vc-chart-legend">
-        {Object.entries(STAGE_COLOURS).map(([id, c]) => (
-          <span key={id}><i style={{ background: c }} /> Stage {id}</span>
-        ))}
-        <span><i style={{ background: '#8a90b8' }} /> other stage</span>
-        <span><i style={{ background: '#cbd5e1', opacity: 0.6 }} /> short session (&lt;5 attempts)</span>
-        <span><i style={{ background: '#6a11cb', borderRadius: '50%' }} /> ◆ proposal generated</span>
-        <span style={{ marginLeft: 10 }}><i style={{ background: '#00c9a7' }} /> ⚡ config applied that day</span>
+        <span><i style={{ background: '#2f7d5f' }} /> hit rate ≥ 70%</span>
+        <span><i style={{ background: '#d97706' }} /> 55–69%</span>
+        <span><i style={{ background: '#dc2626' }} /> below 55%</span>
+        <span><i style={{ background: '#cbd5e1', opacity: 0.6 }} /> faded = short session (&lt;5 attempts)</span>
+        <span style={{ marginLeft: 10 }}><i style={{ background: '#6a11cb' }} /> ✦ proposal / config change that day</span>
       </div>
+      <p className="vc-note" style={{ marginTop: 6 }}>
+        Each bar is one session — its height is the share of attempts that became a real selection.
+        Unreliable short sessions are faded. Hover any bar for the full detail.
+      </p>
     </div>
   );
 }
-
 /**
  * Adaptation event timeline: one row per proposal, chronological markers.
  * Marker types are distinct: eval / proposal / approved / rejected /
