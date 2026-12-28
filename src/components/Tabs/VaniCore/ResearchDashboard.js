@@ -22,14 +22,14 @@ import {
   fetchSessions, fetchEvaluations, fetchLifecycle, fetchAdoptionRecords,
   fetchProposals, fetchInteractionEvents, subscribeSessions, inDateRange,
   pilotEvalTrend, freeModeTrend, sessionPace, executiveSummary,
-  selectionUsage, categoryDistribution, dailySelectionsByTile,
+  selectionUsage, categoryDistribution,
   timeOfDayUsage, perTileAccuracy, proposalLifecycleView, adaptationFunnel,
   stageJourney, beforeAfter, provenanceLabel, KNOWN_GAPS, sessionVerdicts,
   sessionCaveat,
   daySessionRows,
 } from './researchData';
 import {
-  MultiLineChart, UsageBars, DonutChart, StackedDailyChart, TimeOfDayChart,
+  MultiLineChart, UsageBars, DonutChart, TimeOfDayChart,
   ScatterChart, FunnelChart, AdaptationTimeline, VerdictChart, DaySessionChart,
 } from './charts';
 
@@ -235,7 +235,6 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
   });
   const usage = selectionUsage(filteredEvents);
   const categories = categoryDistribution(filteredEvents);
-  const daily = dailySelectionsByTile(filteredEvents);
   const tod = timeOfDayUsage(filteredEvents);
   const tileAcc = perTileAccuracy(filtered);
   const scatterRows = filtered.filter((s) =>
@@ -256,19 +255,35 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
   const dayRows = daySessionRows(filtered, filteredAdoptions, filteredProposals);
   const tlRows = proposalLifecycleView(filteredProposals, filteredLifecycle)
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
-    .map((v) => ({
-      ...v,
-      events: [
-        ...v.evidence.evaluations?.length
-          ? [{ state: 'EVALUATED', label: 'evaluated', at: null }] : [],
+    .map((v) => {
+      const evals = filteredEvals.filter((e) =>
+        v.evidence?.evaluationIds?.includes?.(e.evaluationId) || e.proposalId === v.proposalId);
+      const evalAt = evals.map((e) => e.recordedAt).filter(Boolean).sort()[0] || null;
+      const rawEvents = [
+        ...(evals.length || v.evidence?.evaluations?.length
+          ? [{ state: 'EVALUATED', label: 'evaluated', at: evalAt }] : []),
         { state: 'PROPOSED', label: 'proposed', at: v.createdAt },
         ...(v.approvedAt ? [{ state: 'APPROVED', label: 'approved', at: v.approvedAt }] : []),
         ...v.transitions
           .filter((t) => t.to !== 'APPROVED' && t.to !== 'REJECTED')
           .map((t) => ({ state: t.to, label: t.to.toLowerCase().replace(/_/g, ' '), at: t.at })),
-      ].filter((e, i, arr) => e.state && arr.findIndex((x) => x.state === e.state) === i),
-      terminalState: v.status === 'rejected' && v.terminalState !== 'REJECTED' ? 'REJECTED' : v.terminalState,
-    }));
+      ]
+        .filter((e, i, arr) => e.state && arr.findIndex((x) => x.state === e.state) === i)
+        // chronological: earliest mark on the left, latest on the right.
+        // Marks without a time (rare) keep their logical position at the start.
+        .map((e, i) => ({ ...e, _i: i }))
+        .sort((a, b) => {
+          const ta = a.at ? new Date(a.at).getTime() : -Infinity;
+          const tb = b.at ? new Date(b.at).getTime() : -Infinity;
+          if (ta === tb) return a._i - b._i;
+          return ta - tb;
+        });
+      return {
+        ...v,
+        events: rawEvents,
+        terminalState: v.status === 'rejected' && v.terminalState !== 'REJECTED' ? 'REJECTED' : v.terminalState,
+      };
+    });
   // unlinked adoptions still deserve a row (approval ≠ adoption visibility)
   const linkedIds = new Set(filteredProposals.map((p) => p.proposalId));
   const unlinked = filteredAdoptions.filter((a) => !a.proposalId || !linkedIds.has(a.proposalId));
@@ -599,19 +614,13 @@ export default function ResearchDashboard({ patientId: initialPatientId }) {
               <DonutChart rows={categories} />
             </div>
             <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph C — Communication activity over time</div>
-              <Guide direction="up" ideal="steady or growing totals = engagement; track WHICH tile grows, not just how much"
-                read="a new tile appearing repeatedly is a communication-pattern change worth noting" />
-              <StackedDailyChart rows={daily} />
-            </div>
-            <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph D — Time-of-day usage</div>
+              <div className="vc-chart-title">Graph C — Time-of-day usage</div>
               <Guide direction="context" ideal="no ideal — sessions cluster around care routines; empty hours are expected"
                 read="compare peaks against the care schedule before reading anything into quiet hours (times are UTC)" />
               <TimeOfDayChart buckets={tod} />
             </div>
             <div className="vc-chart-block">
-              <div className="vc-chart-title">Graph E — Selection difficulty by tile (attempts vs confirmed)</div>
+              <div className="vc-chart-title">Graph D — Selection difficulty by tile (attempts vs confirmed)</div>
               <Guide direction="up" ideal="≥ 70% on EVERY frequently-used tile; the worst tile is the real ceiling"
                 read="judge the board by its weakest well-used tile, not the average — that's where adaptation should aim" />
               {tileAcc.length === 0 ? <Empty what="per-tile session data" /> : (

@@ -1,6 +1,5 @@
 // src/components/Tabs/VaniCore/AdminDashboard.js
 import React, { useState } from 'react';
-import { BUILDS } from './VaniCoreConfig';
 import GestureThresholdViewer from './GestureThresholdViewer';
 
 const exportCSV = (filename, rows) => {
@@ -119,14 +118,9 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
   const [section, setSection] = useState(visibleSections[0] || 'Overview');
   const [thresholdPatient, setThresholdPatient] = useState('');
 
-  const totalDownloads =
-    BUILDS.reduce((sum, b) => sum + b.baseDownloads, 0) +
-    BUILDS.reduce((sum, b) => sum + (downloads[b.id] || 0), 0);
-
   const approvedFeedback = feedback.filter((f) => f.approved);
   const pendingFeedback = feedback.filter((f) => !f.approved);
   const activePatients = patients.filter(p => p.status === 'active');
-  const pairedPatients = patients.filter(p => p.device_pairing?.paired_devices?.qr_code_generated);
   const studyPatients = patients.filter(p => p._hasSessions);
   const [patFilter, setPatFilter] = useState('study');   // study | all
   // 'Study' is the default view: the 60 patient docs include legacy registration-era
@@ -181,14 +175,6 @@ const AdminDashboard = ({ feedback, downloads, patients = [], pilotRegistrations
           <div className="vc-stat-card">
             <div className="vc-stat-num">{activePatients.length}</div>
             <div className="vc-stat-label">Active Patients</div>
-          </div>
-          <div className="vc-stat-card">
-            <div className="vc-stat-num">{pairedPatients.length}</div>
-            <div className="vc-stat-label">Devices Paired</div>
-          </div>
-          <div className="vc-stat-card">
-            <div className="vc-stat-num">{totalDownloads}</div>
-            <div className="vc-stat-label">Total Downloads</div>
           </div>
           {visibleSections.includes('Feedback') && (
             <div className="vc-stat-card vc-stat-pending">

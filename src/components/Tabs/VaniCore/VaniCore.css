@@ -3847,6 +3847,35 @@
   display: flex; align-items: flex-end; gap: 3px;
 }
 .vcd-bars.sparse { justify-content: flex-start; }
+
+/* vertical event markers (proposal ◆ / config applied ⚡) positioned on the time axis */
+.vcd-marker {
+  position: absolute;
+  top: 13px;
+  bottom: 18px;              /* stop at the time-label strip */
+  width: 2px;
+  z-index: 3;
+  pointer-events: auto;
+  cursor: help;
+  border-left: 1.5px dashed transparent;
+}
+.vcd-marker-proposal { border-left-color: #7c3aed; }
+.vcd-marker-applied  { border-left-color: #0f9d84; }
+.vcd-marker i {
+  position: absolute;
+  top: -14px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px; line-height: 1;
+  font-style: normal;
+  white-space: nowrap;
+  color: #6b21a8;
+}
+.vcd-marker-applied i { color: #0f7a67; }
+.vcd-leg-dash {
+  border-left: 2px dashed #7c3aed; height: 10px; background: none;
+  vertical-align: middle; margin-right: 3px;
+}
+.vcd-leg-applied { border-left-color: #0f9d84; }
 .vcd-bar-col {
   flex: 1 1 0; min-width: 4px; max-width: 56px;
   display: flex; flex-direction: column; align-items: stretch;

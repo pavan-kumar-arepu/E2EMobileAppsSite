@@ -593,6 +593,37 @@ export function DaySessionChart({ rows }) {
         const labelEvery = 1;   // every bar has room for its value + time (columns cap at 56px)
         const hovered = hover && hover.day === d.day ? d.sessions[hover.i] : null;
 
+        // ── time-positioned markers: where in the day did a proposal / config change land? ──
+        // Bars are evenly spaced; map the marker's clock time onto the same span so a
+        // marker at 13:00 sits between the 12:40 and 13:20 bars (visible without hover).
+        const clock = (iso) => {
+          const t = iso ? new Date(iso) : null;
+          return t && !Number.isNaN(t.getTime())
+            ? t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—';
+        };
+        const tOf = (iso) => { const t = iso ? new Date(iso) : null; return t && !Number.isNaN(t.getTime()) ? t.getTime() : null; };
+        const firstT = tOf(d.sessions[0]?.at);
+        const lastT = tOf(d.sessions[d.sessions.length - 1]?.at);
+        const dayStart = new Date(`${d.day}T00:00:00`).getTime();
+        const spanFrom = firstT ?? dayStart;
+        const spanTo = lastT ?? dayStart + 86400000;
+        const fracFor = (iso) => {
+          const t = tOf(iso);
+          if (t == null) return null;
+          if (spanTo <= spanFrom) return 0.5;
+          return Math.max(0, Math.min(1, (t - spanFrom) / (spanTo - spanFrom)));
+        };
+        const markers = [
+          ...(d.proposals || []).map((p) => ({
+            kind: 'proposal', frac: fracFor(p.at),
+            title: `proposal${p.direction ? ' · ' + p.direction : ''} · ${clock(p.at)}` + (p.proposalId ? ` · ${p.proposalId}` : ''),
+          })),
+          ...(d.adoptions || []).map((a) => ({
+            kind: 'applied', frac: fracFor(a.at),
+            title: `config applied · rev ${a.revision} · ${clock(a.at)}`,
+          })),
+        ].filter((m) => m.frac != null);
+
         return (
           <div className="vcd-row" key={d.day}>
             <div className="vcd-day">
@@ -635,6 +666,18 @@ export function DaySessionChart({ rows }) {
                     );
                   })}
                 </div>
+                {/* vertical event markers — position = clock time within the day */}
+                {markers.map((m, mi) => (
+                  <span
+                    key={`${m.kind}-${mi}`}
+                    className={`vcd-marker vcd-marker-${m.kind}`}
+                    style={{ left: `calc(${m.frac * 100}% - 1px)` }}
+                    title={m.title}
+                    aria-label={m.title}
+                  >
+                    <i>{m.kind === 'applied' ? '⚡' : '◆'}</i>
+                  </span>
+                ))}
               </div>
 
               {/* time labels below the plot, thinned so they never collide */}
@@ -675,11 +718,13 @@ export function DaySessionChart({ rows }) {
         <span><i style={{ background: '#d97706' }} /> 55–69%</span>
         <span><i style={{ background: '#dc2626' }} /> below 55%</span>
         <span><i style={{ background: '#cbd5e1', opacity: 0.5 }} /> faded = short session (&lt;5 attempts)</span>
+        <span><i className="vcd-leg-dash" /> <b>◆</b> proposal generated</span>
+        <span><i className="vcd-leg-dash vcd-leg-applied" /> <b>⚡</b> config applied</span>
       </div>
       <p className="vc-note" style={{ marginTop: 6 }}>
         One bar = one session; its height is the hit rate (share of attempts that became a real
-        selection). Days where the system proposed a change or a configuration was applied are
-        tagged on the right.
+        selection). ◆ / ⚡ vertical lines mark the time within the day when the system proposed
+        a change or a configuration was applied — hover them for the detail.
       </p>
     </div>
   );
@@ -701,6 +746,11 @@ export function AdaptationTimeline({ rows, newestFirst = true }) {
   const ordered = newestFirst ? [...rows].reverse() : rows;
   return (
     <div className="vc-ad-timeline">
+      <p className="vc-note" style={{ marginBottom: 8 }}>
+        {newestFirst
+          ? 'Newest proposal on top ↓ · within each row the marks run left → right in time order'
+          : 'Oldest proposal on top ↓ · within each row the marks run left → right in time order'}
+      </p>
       {ordered.map((r) => (
         <div key={r.proposalId} className="vc-ad-row">
           <div className="vc-ad-head">
