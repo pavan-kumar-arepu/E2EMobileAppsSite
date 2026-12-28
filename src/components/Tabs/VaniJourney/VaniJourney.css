@@ -502,43 +502,6 @@
   flex-shrink: 0;
 }
 
-/* Gesture mapping chips */
-.vj-gesture-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 10px;
-  margin-top: 0;
-}
-
-.vj-gesture-chip {
-  background: var(--vj-surface);
-  border: 1px solid var(--vj-border);
-  border-radius: 8px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.82rem;
-  transition: border-color 0.2s;
-}
-.vj-gesture-chip:hover { border-color: rgba(0,201,167,0.3); }
-
-.vj-gesture-name {
-  color: var(--vj-white-dim);
-  flex: 1;
-  font-weight: 500;
-}
-.vj-gesture-arrow {
-  color: var(--vj-white-mute);
-  font-size: 0.8rem;
-}
-.vj-gesture-action {
-  color: var(--vj-teal);
-  font-weight: 700;
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-}
-
 /* ═══════════════════════════════════════════════════════════════════════
    CLOSING
 ═══════════════════════════════════════════════════════════════════════ */
@@ -637,6 +600,5 @@
   .vj-pipeline-icon { font-size: 1.4rem; }
   .vj-pipeline-arrow { display: none; }
   .vj-pipeline-desc { text-align: left; }
-  .vj-gesture-grid { grid-template-columns: 1fr 1fr; }
   .vj-quote { padding-left: 18px; }
 }

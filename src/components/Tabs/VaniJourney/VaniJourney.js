@@ -357,7 +357,7 @@ export default function VaniJourney() {
               { icon: '🤖', label: 'Vision AI', desc: '478 facial landmarks + real‑time iris inference' },
               { icon: '👁️', label: 'Iris Gaze Engine', desc: 'Iris offset → gaze vector → dwell → tile selection' },
               { icon: '🔁', label: 'Adaptive Loop', desc: 'Measures each session and proposes the next configuration' },
-              { icon: '☁️', label: 'Firebase', desc: 'Gesture events written to Firestore in real‑time' },
+              { icon: '☁️', label: 'Firebase', desc: 'Eye-gaze selections written to Firestore in real‑time' },
               { icon: '📱', label: 'VaniCare App', desc: 'Caregiver receives push notification instantly' },
             ].map((step, i) => (
               <React.Fragment key={step.label}>
@@ -371,22 +371,6 @@ export default function VaniJourney() {
             ))}
           </div>
 
-          <div className="vj-gesture-grid">
-            {[
-              { gesture: 'Gaze on a tile', action: 'Hold — dwell confirms the selection' },
-              { gesture: 'YES / NO', action: 'Confirm · decline' },
-              { gesture: 'HELP · PAIN', action: 'Call for help · signal pain' },
-              { gesture: 'WATER · FOOD', action: 'Ask for what is needed' },
-              { gesture: 'MEDICINES', action: 'Ask for medication' },
-              { gesture: 'FAMILY', action: 'Ask for family' },
-            ].map((g) => (
-              <div className="vj-gesture-chip" key={g.gesture}>
-                <span className="vj-gesture-name">{g.gesture}</span>
-                <span className="vj-gesture-arrow">→</span>
-                <span className="vj-gesture-action">{g.action}</span>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
 
